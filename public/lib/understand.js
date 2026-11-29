@@ -1,0 +1,196 @@
+import { tokenize, similarity, scriptLanguage } from './text.js';
+import { classify, wordLanguage } from './lexicon.js';
+import { nearestStop, boardingIndex } from './route.js';
+
+export const CONFIDENT = 0.75;
+const PLACE_FLOOR = 0.62; // below this a phrase is treated as background chatter
+const TOO_CLOSE = 0.08; // two stops scoring within this are a tie the conductor must break
+const NEAR_M = 500;
+const FAR_M = 1500;
+const WORTH_SUGGESTING_M = 3000; // an off-route place further than this gets no "nearest stop"
+const CASE_ENDING = /(ige|ikke|kke|akke|ge|ku|ki)$/; // "Madiwalakke", "Majesticge": "to" glued onto the name
+
+function gazetteer(data) {
+  const entries = [];
+  for (const stop of data.stops) for (const alias of stop.aliases) entries.push({ alias, kind: 'stop', place: stop });
+  for (const mark of data.landmarks) for (const alias of mark.aliases) entries.push({ alias, kind: 'landmark', place: mark });
+  for (const other of data.offRoute) for (const alias of other.aliases) entries.push({ alias, kind: 'offRoute', place: other });
+  return entries;
+}
+
+// Best text match per place over every 1-4 word window of the utterance.
+function findPlaces(tokens, data) {
+  const entries = gazetteer(data);
+  const found = new Map();
+  for (let start = 0; start < tokens.length; start++) {
+    for (let size = 1; size <= 4 && start + size <= tokens.length; size++) {
+      const words = tokens.slice(start, start + size);
+      const phrase = words.join('');
+      if (phrase.length < 3) continue;
+      // "hospital" or "do ticket" alone names nothing, however close it looks to "St John's hospital".
+      if (!words.some((word) => classify(word).kind === 'word')) continue;
+      const forms = [phrase];
+      if (CASE_ENDING.test(phrase) && phrase.replace(CASE_ENDING, '').length >= 4) forms.push(phrase.replace(CASE_ENDING, ''));
+      for (const entry of entries) {
+        const target = entry.alias.replace(/ /g, '');
+        let text = Math.max(...forms.map((form) => similarity(form, target)));
+        // Short names collide easily, so they need a near-exact hit.
+        if (target.length <= 4 && text < 1) continue;
+        if (text < PLACE_FLOOR) continue;
+        const key = entry.kind + ':' + (entry.place.id || entry.place.name);
+        const previous = found.get(key);
+        const better = !previous || text > previous.text || (text === previous.text && target.length > previous.length);
+        if (better) found.set(key, { ...entry, text, length: target.length, start, end: start + size, heard: words.join(' ') });
+      }
+    }
+  }
+  return [...found.values()];
+}
+
+function distanceScore(distance) {
+  if (distance <= NEAR_M) return 1;
+  if (distance >= FAR_M) return 0.2;
+  return 1 - (0.8 * (distance - NEAR_M)) / (FAR_M - NEAR_M);
+}
+
+function scorePlace(match, data, boarded) {
+  const ahead = data.stops.slice(boarded + 1);
+  if (match.kind === 'stop') {
+    const position = data.stops.indexOf(match.place);
+    return { ...match, stop: match.place, isAhead: position > boarded, confidence: position > boarded ? match.text : 0, distance: 0, via: null };
+  }
+  const overall = nearestStop(data.stops, match.place);
+  const upcoming = ahead.length ? nearestStop(ahead, match.place) : null;
+  if (match.kind === 'offRoute') return { ...match, stop: upcoming?.stop, isAhead: false, confidence: 0, distance: upcoming?.distance, via: match.place.name };
+  const isAhead = Boolean(upcoming) && upcoming.distance < FAR_M && data.stops.indexOf(overall.stop) > boarded;
+  return {
+    ...match,
+    stop: upcoming?.stop,
+    isAhead,
+    confidence: isAhead ? match.text * (0.6 + 0.4 * distanceScore(upcoming.distance)) : 0,
+    distance: upcoming?.distance,
+    via: match.place.name,
+  };
+}
+
+function countPassengers(tokens, used) {
+  const counts = {};
+  let pending = null;
+  let bareTickets = 0;
+  let lastKind = null;
+  tokens.forEach((token, i) => {
+    if (used.has(i)) return;
+    let { kind, value } = classify(token);
+    // Hindi "do" means both "two" and "give": "do ticket" counts, "ticket do" asks.
+    if (token === 'do' && (lastKind === 'ticket' || lastKind === 'type')) {
+      const next = tokens[i + 1] && classify(tokens[i + 1]).kind;
+      if (next !== 'ticket' && next !== 'type') kind = 'filler';
+    }
+    if (kind === 'number') pending = value;
+    else if (kind === 'type') {
+      counts[value] = (counts[value] || 0) + (pending ?? 1);
+      pending = null;
+    } else if (kind === 'ticket') {
+      // "ondu senior ticket": the ticket word repeats the type, it is not another passenger.
+      if (pending !== null) bareTickets += pending;
+      pending = null;
+    } else if (kind === 'word') return;
+    lastKind = kind;
+  });
+  if (pending !== null) bareTickets += pending;
+  if (bareTickets) counts.adult = (counts.adult || 0) + bareTickets;
+  return Object.entries(counts).filter(([, count]) => count > 0 && count <= 20).map(([type, count]) => ({ type, count }));
+}
+
+function readSegment(tokens, data, boarded) {
+  const places = findPlaces(tokens, data).map((match) => scorePlace(match, data, boarded));
+  const strongest = [...places].sort((a, b) => b.text - a.text || b.length - a.length)[0];
+  const used = new Set();
+  if (strongest) for (let i = strongest.start; i < strongest.end; i++) used.add(i);
+  const category = tokens.map((token, i) => (used.has(i) ? null : classify(token))).find((c) => c?.kind === 'category')?.value;
+  return { places, strongest, category, passengers: countPassengers(tokens, used) };
+}
+
+function options(scored) {
+  const byStop = new Map();
+  for (const item of scored) {
+    if (!item.isAhead || !item.stop) continue;
+    const previous = byStop.get(item.stop.id);
+    if (!previous || item.confidence > previous.confidence) byStop.set(item.stop.id, item);
+  }
+  return [...byStop.values()]
+    .sort((a, b) => b.confidence - a.confidence)
+    .map(({ stop, confidence, distance, via }) => ({ stopId: stop.id, confidence: Number(confidence.toFixed(2)), distance: Math.round(distance || 0), via }));
+}
+
+/**
+ * Reads one spoken request against the live position of the bus.
+ * status: ok | choose | passed | off_route | no_match | empty
+ */
+export function understand(transcript, data, progress, heardLanguage) {
+  const tokens = tokenize(transcript);
+  const language = scriptLanguage(transcript) || wordLanguage(tokens) || heardLanguage || 'en';
+  if (!tokens.length) return { status: 'empty', language, passengers: [], options: [], corrected: false };
+
+  const boarded = boardingIndex(progress);
+  const whole = readSegment(tokens, data, boarded);
+
+  // "two adults, no, one adult one child": whatever follows the last correction word wins.
+  const protectedSpan = whole.strongest;
+  let cut = -1;
+  tokens.forEach((token, i) => {
+    const inPlace = protectedSpan && i >= protectedSpan.start && i < protectedSpan.end;
+    if (!inPlace && i > 0 && classify(token).kind === 'correction') cut = i;
+  });
+  let spoken = whole;
+  let corrected = false;
+  if (cut > 0 && cut < tokens.length - 1) {
+    const before = readSegment(tokens.slice(0, cut), data, boarded);
+    const after = readSegment(tokens.slice(cut + 1), data, boarded);
+    const newPlace = after.strongest || after.category;
+    if (newPlace || after.passengers.length) {
+      corrected = true;
+      spoken = { ...(newPlace ? after : before), passengers: after.passengers.length ? after.passengers : before.passengers };
+    }
+  }
+
+  const passengers = spoken.passengers.length ? spoken.passengers : [{ type: 'adult', count: 1 }];
+  const base = { language, passengers, corrected };
+  const strongest = spoken.strongest;
+
+  // A bare "hospital" names a kind of place: offer every one that is still ahead.
+  if ((!strongest || strongest.text < CONFIDENT) && spoken.category) {
+    const ofKind = (list, kind) => list
+      .filter((place) => place.category === spoken.category)
+      .map((place) => scorePlace({ kind, place, text: 1 }, data, boarded));
+    const sameKind = [...ofKind(data.stops, 'stop'), ...ofKind(data.landmarks, 'landmark')];
+    const choices = options(sameKind);
+    if (choices.length === 1) return { ...base, status: 'ok', stopId: choices[0].stopId, confidence: choices[0].confidence, via: choices[0].via, options: choices };
+    if (choices.length > 1) return { ...base, status: 'choose', options: choices.slice(0, 3) };
+    if (sameKind.length) return { ...base, status: 'passed', place: spoken.category, suggestion: data.stops[boarded + 1]?.id, options: [] };
+  }
+
+  if (!strongest) return { ...base, status: 'no_match', options: [] };
+
+  const choices = options(spoken.places);
+  const best = choices[0];
+  if (strongest.text >= CONFIDENT && !strongest.isAhead && (!best || best.confidence < strongest.text)) {
+    const place = strongest.kind === 'stop' ? strongest.place.name.en : strongest.place.name;
+    const status = strongest.kind === 'offRoute' ? 'off_route' : 'passed';
+    const walkable = strongest.distance < WORTH_SUGGESTING_M ? strongest.stop?.id : undefined;
+    const suggestion = status === 'off_route' ? walkable : data.stops[boarded + 1]?.id;
+    return { ...base, status, place, suggestion, options: [] };
+  }
+  if (!best) return { ...base, status: 'no_match', options: [] };
+
+  const tie = choices[1] && best.confidence - choices[1].confidence < TOO_CLOSE;
+  if (best.confidence < CONFIDENT || tie) return { ...base, status: 'choose', options: choices.slice(0, 3) };
+  return { ...base, status: 'ok', stopId: best.stopId, confidence: best.confidence, via: best.via, options: choices.slice(0, 3) };
+}
+
+// Names worth biasing the recogniser towards: only places the bus can still reach.
+export function keytermsAhead(data, progress) {
+  const ahead = data.stops.slice(boardingIndex(progress) + 1);
+  const marks = data.landmarks.filter((mark) => ahead.length && nearestStop(ahead, mark).distance < FAR_M);
+  return [...ahead.flatMap((stop) => [stop.name.en, stop.aliases[0]]), ...marks.map((mark) => mark.name)].slice(0, 50);
+}

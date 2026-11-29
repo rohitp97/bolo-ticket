@@ -1,0 +1,12 @@
+{
+  "name": "bolo-ticket",
+  "version": "1.0.0",
+  "description": "Voice-first bus ticketing: the passenger says where they are going, the conductor confirms.",
+  "type": "module",
+  "private": true,
+  "engines": { "node": ">=20" },
+  "scripts": {
+    "start": "node server.js",
+    "test": "node --test"
+  }
+}

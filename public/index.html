@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Bolo Ticket</title>
+  <meta name="description" content="Voice-first bus ticketing. The passenger says where they are going, the conductor confirms.">
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='7' fill='%23123c2e'/><path d='M7 11h18v3a2 2 0 0 0 0 4v3H7v-3a2 2 0 0 0 0-4z' fill='%23ffc53d'/></svg>">
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+  <main class="stage">
+    <section class="machine" aria-label="Ticket machine">
+      <header class="bar">
+        <strong>Bolo Ticket</strong>
+        <span id="route"></span>
+      </header>
+      <div id="screen" class="screen" aria-live="polite"></div>
+    </section>
+    <aside id="panel" class="panel" aria-label="Demo controls"></aside>
+  </main>
+  <noscript>Bolo Ticket needs JavaScript.</noscript>
+  <script type="module" src="/app.js"></script>
+</body>
+</html>

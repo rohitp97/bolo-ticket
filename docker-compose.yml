@@ -1,0 +1,10 @@
+services:
+  app:
+    build: .
+    ports:
+      - "3000:3000"
+    environment:
+      # All optional. The app starts and works without a .env file.
+      SARVAM_API_KEY: ${SARVAM_API_KEY:-}
+      MAX_PAID_CALLS_PER_DAY: ${MAX_PAID_CALLS_PER_DAY:-300}
+    restart: unless-stopped
