@@ -49,6 +49,11 @@ test('the model cannot invent a stop', () => withApp({ key: 'test', fetchImpl: r
   assert.deepEqual(await response.json(), { stopIds: ['silk_board'] });
 }));
 
+test('an empty model reply means no suggestion', () => withApp({ key: 'test', fetchImpl: reply({ choices: [{ message: { content: null } }] }) }, async (url) => {
+  const response = await fetch(url + '/api/understand', json({ transcript: 'reshme mandali', stops: [{ id: 'silk_board', name: 'Silk Board' }] }));
+  assert.deepEqual(await response.json(), { stopIds: [] });
+}));
+
 test('the daily cap stops paid calls', () => withApp({ key: 'test', dailyLimit: 1, fetchImpl: reply({ audios: ['AA=='] }) }, async (url) => {
   const call = () => fetch(url + '/api/tts', json({ text: 'hi', language: 'en-IN' }));
   assert.equal((await call()).status, 200);

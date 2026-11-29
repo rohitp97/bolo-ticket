@@ -26,6 +26,9 @@ const understood = [
   ['Kidwai hospital ke paas do ticket', START, 'dairy_circle', { adult: 2 }, 'hi'],
   ['shanti nagar 2 tickets', START, 'shanthinagar', { adult: 2 }, 'en'],
   ['sil bord eradu', START, 'silk_board', { adult: 2 }, 'kn'],
+  ['cancer aspatre hatra ondu', START, 'dairy_circle', { adult: 1 }, 'kn'],
+  ['aa reshme mandali bus stop ge ondu', START, 'silk_board', { adult: 1 }, 'kn'],
+  ['woh mental hospital ke paas ek ticket', START, 'dairy_circle', { adult: 1 }, 'hi'],
 ];
 
 for (const [spoken, progress, stopId, counts, language] of understood) {

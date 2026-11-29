@@ -3,13 +3,13 @@
   "route": { "id": "DEMO-356", "name": { "en": "Majestic - Electronic City", "hi": "मैजेस्टिक - इलेक्ट्रॉनिक सिटी", "kn": "ಮೆಜೆಸ್ಟಿಕ್ - ಎಲೆಕ್ಟ್ರಾನಿಕ್ ಸಿಟಿ" } },
   "fare": { "perStage": 5, "minimum": 10, "multiplier": { "adult": 1, "child": 0.5, "senior": 0.75, "ladies_free": 0 } },
   "stops": [
-    { "id": "majestic", "stage": 0, "lat": 12.9774, "lng": 77.5713, "name": { "en": "Kempegowda Bus Station", "hi": "केम्पेगौड़ा बस स्टेशन", "kn": "ಕೆಂಪೇಗೌಡ ಬಸ್ ನಿಲ್ದಾಣ", "ta": "கெம்பேகவுடா பேருந்து நிலையம்", "te": "కెంపేగౌడ బస్ స్టేషన్" }, "aliases": ["majestic", "kbs", "kempegowda", "kempegowda bus stand", "kempegowda bus station"] },
+    { "id": "majestic", "stage": 0, "lat": 12.9774, "lng": 77.5713, "name": { "en": "Kempegowda Bus Station", "hi": "केम्पेगौड़ा बस स्टेशन", "kn": "ಕೆಂಪೇಗೌಡ ಬಸ್ ನಿಲ್ದಾಣ", "ta": "கெம்பேகவுடா பேருந்து நிலையம்", "te": "కెంపేగౌడ బస్ స్టేషన్" }, "aliases": ["majestic", "kbs", "kempegowda", "kempegowda bus stand", "kempegowda bus station", "bus stand", "city bus stand"] },
     { "id": "corporation", "stage": 1, "lat": 12.9667, "lng": 77.5873, "name": { "en": "Corporation Circle", "hi": "कॉर्पोरेशन सर्कल", "kn": "ಕಾರ್ಪೊರೇಷನ್ ವೃತ್ತ", "ta": "கார்ப்பரேஷன் சர்க்கிள்", "te": "కార్పొరేషన్ సర్కిల్" }, "aliases": ["corporation", "corporation circle", "hudson circle"] },
     { "id": "shanthinagar", "stage": 2, "lat": 12.9545, "lng": 77.5935, "name": { "en": "Shanthinagar", "hi": "शांतिनगर", "kn": "ಶಾಂತಿನಗರ", "ta": "சாந்திநகர்", "te": "శాంతినగర్" }, "aliases": ["shanthinagar", "shanti nagar", "shanthinagar bus stand"] },
     { "id": "dairy_circle", "stage": 3, "lat": 12.9393, "lng": 77.6006, "name": { "en": "Dairy Circle", "hi": "डेयरी सर्कल", "kn": "ಡೈರಿ ವೃತ್ತ", "ta": "டெய்ரி சர்க்கிள்", "te": "డెయిరీ సర్కిల్" }, "aliases": ["dairy circle", "dairy"] },
     { "id": "christ", "category": "college", "stage": 4, "lat": 12.9345, "lng": 77.6062, "name": { "en": "Christ University", "hi": "क्राइस्ट यूनिवर्सिटी", "kn": "ಕ್ರೈಸ್ಟ್ ವಿಶ್ವವಿದ್ಯಾಲಯ", "ta": "கிறைஸ்ட் பல்கலைக்கழகம்", "te": "క్రైస్ట్ యూనివర్సిటీ" }, "aliases": ["christ university", "christ college", "christ"] },
     { "id": "madiwala", "stage": 5, "lat": 12.9226, "lng": 77.6174, "name": { "en": "Madiwala", "hi": "मडिवाला", "kn": "ಮಡಿವಾಳ", "ta": "மடிவாளா", "te": "మడివాళ" }, "aliases": ["madiwala", "madivala", "madiwala checkpost"] },
-    { "id": "silk_board", "stage": 6, "lat": 12.9172, "lng": 77.6228, "name": { "en": "Central Silk Board", "hi": "सेंट्रल सिल्क बोर्ड", "kn": "ಸೆಂಟ್ರಲ್ ಸಿಲ್ಕ್ ಬೋರ್ಡ್", "ta": "சென்ட்ரல் சில்க் போர்டு", "te": "సెంట్రల్ సిల్క్ బోర్డ్" }, "aliases": ["silk board", "central silk board"] },
+    { "id": "silk_board", "stage": 6, "lat": 12.9172, "lng": 77.6228, "name": { "en": "Central Silk Board", "hi": "सेंट्रल सिल्क बोर्ड", "kn": "ಸೆಂಟ್ರಲ್ ಸಿಲ್ಕ್ ಬೋರ್ಡ್", "ta": "சென்ட்ரல் சில்க் போர்டு", "te": "సెంట్రల్ సిల్క్ బోర్డ్" }, "aliases": ["silk board", "central silk board", "reshme mandali"] },
     { "id": "bommanahalli", "stage": 7, "lat": 12.9081, "lng": 77.6239, "name": { "en": "Bommanahalli", "hi": "बोम्मनहल्ली", "kn": "ಬೊಮ್ಮನಹಳ್ಳಿ", "ta": "பொம்மனஹள்ளி", "te": "బొమ్మనహళ్ళి" }, "aliases": ["bommanahalli", "bommanhalli"] },
     { "id": "kudlu_gate", "stage": 9, "lat": 12.8896, "lng": 77.6396, "name": { "en": "Kudlu Gate", "hi": "कुडलू गेट", "kn": "ಕೂಡ್ಲು ಗೇಟ್", "ta": "கூட்லு கேட்", "te": "కూడ్లు గేట్" }, "aliases": ["kudlu gate", "kudlu"] },
     { "id": "electronic_city", "stage": 12, "lat": 12.8456, "lng": 77.6603, "name": { "en": "Electronic City", "hi": "इलेक्ट्रॉनिक सिटी", "kn": "ಎಲೆಕ್ಟ್ರಾನಿಕ್ ಸಿಟಿ", "ta": "எலக்ட்ரானிக் சிட்டி", "te": "ఎలక్ట్రానిక్ సిటీ" }, "aliases": ["electronic city", "electronics city", "e city", "ecity"] }
@@ -18,13 +18,13 @@
     { "id": "ksr_station", "name": "KSR railway station", "category": "station", "lat": 12.9781, "lng": 77.5697, "aliases": ["railway station", "city railway station", "ksr station"] },
     { "id": "town_hall", "name": "Town Hall", "category": "hall", "lat": 12.9640, "lng": 77.5855, "aliases": ["town hall"] },
     { "id": "lalbagh", "name": "Lalbagh", "category": "park", "lat": 12.9525, "lng": 77.5890, "aliases": ["lalbagh", "lal bagh", "lalbagh garden"] },
-    { "id": "nimhans", "name": "NIMHANS hospital", "category": "hospital", "lat": 12.9410, "lng": 77.5975, "aliases": ["nimhans", "nimhans hospital"] },
+    { "id": "nimhans", "name": "NIMHANS hospital", "category": "hospital", "lat": 12.9410, "lng": 77.5975, "aliases": ["nimhans", "nimhans hospital", "mental hospital"] },
     { "id": "kidwai", "name": "Kidwai hospital", "category": "hospital", "lat": 12.9370, "lng": 77.5990, "aliases": ["kidwai", "kidwai hospital", "cancer hospital"] },
     { "id": "nexus_mall", "name": "Nexus mall (Forum)", "category": "mall", "lat": 12.9346, "lng": 77.6102, "aliases": ["forum mall", "nexus mall", "forum"] },
     { "id": "st_johns", "name": "St John's hospital", "category": "hospital", "lat": 12.9265, "lng": 77.6190, "aliases": ["st johns", "st johns hospital", "saint johns hospital", "johns hospital"] },
     { "id": "ayyappa", "name": "Ayyappa temple", "category": "temple", "lat": 12.9240, "lng": 77.6160, "aliases": ["ayyappa temple", "ayyappa swamy temple"] },
     { "id": "oxford", "name": "Oxford college", "category": "college", "lat": 12.9020, "lng": 77.6290, "aliases": ["oxford college", "oxford"] },
-    { "id": "infosys", "name": "Infosys gate", "category": "office", "lat": 12.8480, "lng": 77.6630, "aliases": ["infosys", "infosys gate"] }
+    { "id": "infosys", "name": "Infosys gate", "category": "office", "lat": 12.8480, "lng": 77.6630, "aliases": ["infosys", "infosys gate", "it company", "software company"] }
   ],
   "offRoute": [
     { "name": "Whitefield", "lat": 12.9698, "lng": 77.7500, "aliases": ["whitefield"] },

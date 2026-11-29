@@ -25,7 +25,8 @@ function findPlaces(tokens, data) {
   for (let start = 0; start < tokens.length; start++) {
     for (let size = 1; size <= 4 && start + size <= tokens.length; size++) {
       const words = tokens.slice(start, start + size);
-      const phrase = words.join('');
+      // "cancer aspatre" should meet the alias "cancer hospital": compare kinds of place by one name.
+      const phrase = words.map((word) => { const c = classify(word); return c.kind === 'category' ? c.value : word; }).join('');
       if (phrase.length < 3) continue;
       // "hospital" or "do ticket" alone names nothing, however close it looks to "St John's hospital".
       if (!words.some((word) => classify(word).kind === 'word')) continue;

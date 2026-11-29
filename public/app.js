@@ -176,7 +176,7 @@ async function handle(transcript, heardLanguage) {
     try {
       show(h('div', { class: 'grow' }), h('div', { class: 'pulse' }), h('p', { class: 'small center' }, `${t('heard')}: “${transcript}”`), h('div', { class: 'grow' }));
       const marks = (stop) => state.data.landmarks.filter((mark) => Math.hypot(mark.lat - stop.lat, mark.lng - stop.lng) < 0.01).map((mark) => mark.name);
-      const stops = stopsAhead().map((stop) => ({ id: stop.id, name: stop.name.en, also: stop.aliases.slice(0, 3), near: marks(stop) }));
+      const stops = stopsAhead().map((stop) => ({ id: stop.id, names: Object.values(stop.name), also: stop.aliases, near: marks(stop) }));
       const { stopIds } = await post('/api/understand', { transcript, stops });
       if (stopIds.length) return choose({ ...result, transcript, options: stopIds.map((stopId) => ({ stopId, distance: 0, via: null })) });
     } catch { /* keep going without it */ }
