@@ -40,7 +40,8 @@ async function readJson(req) {
   }
 }
 
-export function createApp({ key = process.env.SARVAM_API_KEY || '', dailyLimit = Number(process.env.MAX_PAID_CALLS_PER_DAY || 300), fetchImpl = fetch } = {}) {
+// One request handler serves both the Docker server below and the Vercel functions in api/.
+export function createHandler({ key = process.env.SARVAM_API_KEY || '', dailyLimit = Number(process.env.MAX_PAID_CALLS_PER_DAY || 300), fetchImpl = fetch } = {}) {
   if (key.startsWith('your-')) key = ''; // .env.example copied without filling it in
   let day = '';
   let used = 0;
@@ -134,7 +135,7 @@ export function createApp({ key = process.env.SARVAM_API_KEY || '', dailyLimit =
     res.end(content);
   }
 
-  return createServer(async (req, res) => {
+  return async (req, res) => {
     try {
       const pathname = decodeURIComponent(new URL(req.url, 'http://local').pathname);
       const route = routes[`${req.method} ${pathname}`];
@@ -153,7 +154,11 @@ export function createApp({ key = process.env.SARVAM_API_KEY || '', dailyLimit =
       res.writeHead(error.status || 500, { 'content-type': TYPES['.json'] });
       res.end(JSON.stringify({ error: error instanceof HttpError ? error.message : 'server error' }));
     }
-  });
+  };
+}
+
+export function createApp(options) {
+  return createServer(createHandler(options));
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
