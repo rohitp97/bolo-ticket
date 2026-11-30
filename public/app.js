@@ -424,7 +424,7 @@ function toggleGps() {
 }
 
 async function start() {
-  state.data = await api('/data/route.json');
+  state.data = await api('data/route.json');
   state.sarvam = (await api('/api/config').catch(() => ({}))).sarvam === true;
   document.getElementById('route').textContent = state.data.route.id;
   addEventListener('online', () => { if (!state.order) home(); });
