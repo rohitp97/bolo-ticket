@@ -350,7 +350,7 @@ function issue(order, fare, paidBy) {
   show(
     h('p', { class: 'mid center' }, `✓ ${t('printed')}`),
     h('div', { class: 'ticket' },
-      h('strong', {}, `${state.data.route.id} · ${number.slice(-4)}`), h('br'),
+      h('strong', {}, `Bus ${state.data.route.id} · ${number.slice(-4)}`), h('br'),
       `${nameFor(stopById(ticket.from))} → ${nameFor(stopById(ticket.to))}`, h('br'),
       ticket.lines.map((line) => [`${line.count} ${typeName(state.settings.screenLang, line.type)}  ₹${line.amount}`, h('br')]),
       h('strong', {}, `${t('total')} ₹${ticket.total} (${paidBy})`), h('br'), new Date(ticket.time).toLocaleString('en-IN')),
@@ -426,7 +426,7 @@ function toggleGps() {
 async function start() {
   state.data = await api('data/route.json');
   state.sarvam = (await api('/api/config').catch(() => ({}))).sarvam === true;
-  document.getElementById('route').textContent = state.data.route.id;
+  document.getElementById('route').textContent = `Bus ${state.data.route.id}`;
   addEventListener('online', () => { if (!state.order) home(); });
   addEventListener('offline', () => { if (!state.order) home(); });
   drawPanel();
