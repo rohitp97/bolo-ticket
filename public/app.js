@@ -219,28 +219,68 @@ function heardNothing() {
     button(t('retry'), listen, 'go'), h('div', { class: 'row' }, button(t('keypad'), () => keypad()), button(t('cancel'), home)));
 }
 
-function fareLines(fare) {
-  return h('div', { class: 'card' }, fare.lines.map((line) => h('div', { class: 'line' },
-    h('span', {}, `${line.count} × ${typeName(state.settings.screenLang, line.type)} `, CONCESSIONS.has(line.type) && h('span', { class: 'tag' }, t('check'))),
-    h('strong', {}, `₹${line.amount}`))));
-}
+const ICONS = {
+  adult: '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="12" cy="4.5" r="3"/><path d="M8 9h8l-1 7h-2v6h-2v-6H9z"/></svg>',
+  ladies_free: '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="12" cy="4.5" r="3"/><path d="M9.5 9h5l3.5 9h-4v4h-4v-4H6z"/></svg>',
+  child: '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="12" cy="9" r="2.6"/><path d="M9.3 13h5.4l-.9 5h-1.1v4h-1.4v-4h-1.1z"/></svg>',
+  senior: '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="10.5" cy="4.5" r="3"/><path d="M6.5 9h7.5l-1 7h-2v6H9v-6H7.5z"/><rect x="16" y="11" width="1.6" height="11" rx=".8"/></svg>',
+};
 
+// Free travel for women (Shakti in Karnataka, Mahalakshmi in Telangana) is set per route.
+// It is never issued from speech alone: the conductor taps it, and the app never guesses gender.
 function confirm(order, { silent = false } = {}) {
   state.order = order;
+  const scheme = state.data.fare.womenFree;
+  const counts = Object.fromEntries(TYPES.map((type) => [type, 0]));
+  for (const { type, count } of order.passengers) counts[type === 'ladies_free' && !scheme ? 'adult' : type] += count;
+  let womenTapped = !counts.ladies_free;
   const stop = stopById(order.stopId);
-  const fare = fareFor(state.data, boarding(), stop, order.passengers);
   const lang = order.language || state.settings.screenLang;
-  if (!silent) speak(readback(lang, stop, order.passengers, fare.total), lang, readback('en', stop, order.passengers, fare.total));
-  show(
-    order.transcript && h('p', { class: 'small' }, `${t('heard')} (${LANGUAGE_NAMES[lang]}): “${order.transcript}”`),
-    h('div', { class: 'big', id: 'stop-name' }, nameFor(stop)),
-    h('div', { class: 'small' }, [lang !== state.settings.screenLang && stopName(stop, lang), order.via && `${t('near')}: ${order.via}`].filter(Boolean).join(' · ')),
-    order.corrected && h('p', { class: 'note' }, t('changed')),
-    fareLines(fare),
-    h('div', { class: 'line' }, h('span', { class: 'mid' }, t('total')), h('span', { class: 'total' }, `₹${fare.total}`)),
-    h('div', { class: 'grow' }),
-    h('div', { class: 'row' }, button(t('change'), () => edit(order)), button(t('correct'), () => (fare.total ? pay(order, fare) : issue(order, fare, 'free')), 'go')),
-  );
+  const passengers = () => TYPES.filter((type) => counts[type]).map((type) => ({ type, count: counts[type] }));
+  const each = Object.fromEntries(fareFor(state.data, boarding(), stop, TYPES.map((type) => ({ type, count: 1 }))).lines.map((line) => [line.type, line.each]));
+  if (!silent) {
+    const total = fareFor(state.data, boarding(), stop, passengers()).total;
+    speak(readback(lang, stop, passengers(), total), lang, readback('en', stop, passengers(), total));
+  }
+
+  const card = (type) => {
+    const name = type === 'adult' ? t(scheme ? 'man' : 'adult') : t({ ladies_free: 'woman', child: 'half', senior: 'senior' }[type]);
+    const waiting = type === 'ladies_free' && counts.ladies_free && !womenTapped;
+    const step = (by) => () => {
+      counts[type] = Math.min(20, Math.max(0, counts[type] + by));
+      if (type === 'ladies_free') womenTapped = by > 0 || !counts.ladies_free || womenTapped;
+      draw();
+    };
+    return h('div', { class: `kpi${waiting ? ' pending' : counts[type] ? ' on' : ''}` },
+      svg(ICONS[type]),
+      h('span', { class: 'label' }, name),
+      h('span', { class: 'price' }, `₹${each[type]}`),
+      h('div', { class: 'step' },
+        h('button', { type: 'button', 'aria-label': `${name} −`, onclick: step(-1) }, '−'),
+        h('output', { class: 'count' }, String(counts[type])),
+        h('button', { type: 'button', 'aria-label': `${name} +`, onclick: step(1) }, '+')),
+      waiting ? h('button', { class: 'tap', type: 'button', onclick: () => { womenTapped = true; draw(); } }, `✓ ${t('tapWoman')}`)
+        : counts[type] > 0 && CONCESSIONS.has(type) && h('span', { class: 'tag' }, t('check')));
+  };
+
+  const draw = () => {
+    const fare = fareFor(state.data, boarding(), stop, passengers());
+    const ready = passengers().length > 0 && womenTapped;
+    const ticketOrder = { ...order, passengers: passengers() };
+    show(
+      order.transcript && h('p', { class: 'small' }, `${t('heard')} (${LANGUAGE_NAMES[lang]}): “${order.transcript}”`),
+      h('div', { class: 'big', id: 'stop-name' }, nameFor(stop)),
+      h('div', { class: 'small' }, [lang !== state.settings.screenLang && stopName(stop, lang), order.via && `${t('near')}: ${order.via}`].filter(Boolean).join(' · ')),
+      order.corrected && h('p', { class: 'note' }, t('changed')),
+      h('div', { class: 'kpis' }, TYPES.filter((type) => type !== 'ladies_free' || scheme).map(card)),
+      h('div', { class: 'line' }, h('span', { class: 'mid' }, t('total')), h('span', { class: 'total' }, `₹${fare.total}`)),
+      !womenTapped && h('p', { class: 'note' }, t('confirmWomen')),
+      h('div', { class: 'grow' }),
+      h('div', { class: 'row' }, button(t('changeStop'), () => pickStop(ticketOrder)),
+        h('button', { class: 'btn go', type: 'button', disabled: !ready, onclick: () => (fare.total ? pay(ticketOrder, fare) : issue(ticketOrder, fare, 'free')) }, t('correct'))),
+    );
+  };
+  draw();
 }
 
 function choose(order) {
@@ -261,13 +301,18 @@ function choose(order) {
 
 function refuse(order) {
   const lang = order.language;
-  const message = say(lang)[order.status](order.place);
   const suggestion = order.suggestion && stopById(order.suggestion);
-  speak(message, lang, say('en')[order.status](order.place));
+  // Spoken in the passenger's language with names in their script: "...already passed X. Please get down at the next stop, Y."
+  const message = (inLang) => {
+    const place = order.placeStopId ? stopName(stopById(order.placeStopId), inLang) : order.place;
+    const next = order.status === 'passed' && suggestion ? stopName(suggestion, inLang) : null;
+    return say(inLang)[order.status](place, next);
+  };
+  speak(message(lang), lang, message('en'));
   show(
     h('p', { class: 'small' }, `${t('heard')} (${LANGUAGE_NAMES[lang]}): “${order.transcript}”`),
-    h('div', { class: 'note bad mid' }, message),
-    lang !== state.settings.screenLang && h('p', { class: 'small' }, say(state.settings.screenLang)[order.status](order.place)),
+    h('div', { class: 'note bad mid' }, message(lang)),
+    lang !== state.settings.screenLang && h('p', { class: 'small' }, message(state.settings.screenLang)),
     h('div', { class: 'grow' }),
     suggestion && h('button', { class: 'btn left', type: 'button', onclick: () => confirm({ ...order, stopId: suggestion.id, via: null }) }, nameFor(suggestion), h('span', { class: 'small' }, t('suggest'))),
     h('div', { class: 'row' }, button(t('retry'), listen, 'go'), button(t('cancel'), home)),
@@ -276,26 +321,13 @@ function refuse(order) {
 
 function keypad(passengers = [{ type: 'adult', count: 1 }], language = state.settings.screenLang) {
   state.stopListening?.();
-  show(h('div', { class: 'mid' }, t('pick')),
-    stopsAhead().map((stop) => h('button', { class: 'btn left', type: 'button', onclick: () => edit({ stopId: stop.id, passengers, language }) }, nameFor(stop))),
-    button(t('cancel'), home));
+  pickStop({ passengers, language });
 }
 
-function edit(order) {
-  const counts = Object.fromEntries(TYPES.map((type) => [type, order.passengers.find((p) => p.type === type)?.count || 0]));
-  const select = h('select', { class: 'btn', 'aria-label': t('pick') }, stopsAhead().map((stop) => h('option', { value: stop.id, selected: stop.id === order.stopId }, nameFor(stop))));
-  const rows = TYPES.map((type) => {
-    const output = h('output', {}, String(counts[type]));
-    const step = (by) => () => { counts[type] = Math.min(20, Math.max(0, counts[type] + by)); output.textContent = counts[type]; };
-    const name = typeName(state.settings.screenLang, type);
-    return h('div', { class: 'line' }, h('span', { class: 'mid' }, name), h('div', { class: 'step' },
-      h('button', { type: 'button', 'aria-label': `${name} −`, onclick: step(-1) }, '−'), output, h('button', { type: 'button', 'aria-label': `${name} +`, onclick: step(1) }, '+')));
-  });
-  show(select, h('div', { class: 'card' }, rows), h('div', { class: 'grow' }),
-    h('div', { class: 'row' }, button(t('cancel'), home), button(t('done'), () => {
-      const passengers = TYPES.filter((type) => counts[type]).map((type) => ({ type, count: counts[type] }));
-      if (passengers.length) confirm({ ...order, stopId: select.value, via: select.value === order.stopId ? order.via : null, passengers, corrected: false }, { silent: true });
-    }, 'go')));
+function pickStop(order) {
+  show(h('div', { class: 'mid' }, t('pick')),
+    stopsAhead().map((stop) => h('button', { class: 'btn left', type: 'button', onclick: () => confirm({ ...order, stopId: stop.id, via: stop.id === order.stopId ? order.via : null }, { silent: true }) }, nameFor(stop))),
+    button(t('cancel'), home));
 }
 
 function pay(order, fare) {

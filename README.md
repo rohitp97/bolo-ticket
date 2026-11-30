@@ -30,6 +30,8 @@ Without Docker: `node server.js` (Node 20 or newer, no packages to install). Tes
 | Locate | GPS removes passed stops and maps landmarks to the nearest stop ahead | `public/lib/route.js` |
 | Confirm | Reads back in the passenger's language. The conductor decides | `public/lib/i18n.js` |
 
+The confirm screen shows one card per ticket type: man (or adult), half (child), senior, and free for women where the route's state runs a scheme (`fare.womenFree` in the route file: Shakti in Karnataka, Mahalakshmi in Telangana). A free women's ticket is issued only after the conductor taps ✓. The app never guesses gender from a voice. Asking for a stop the bus has passed gets a spoken reply in the passenger's language, telling them to get down at the next stop.
+
 Below 0.75 confidence it never guesses: the conductor picks from up to three stops. After two failures it opens the keypad, so ticketing never stops.
 
 ## Optional Sarvam key

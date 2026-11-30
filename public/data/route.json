@@ -1,7 +1,7 @@
 {
   "note": "Illustrative demo data. Stop order follows the Hosur Road corridor in Bengaluru; coordinates are approximate and fares are not official BMTC fares.",
   "route": { "id": "DEMO-356", "name": { "en": "Majestic - Electronic City", "hi": "मैजेस्टिक - इलेक्ट्रॉनिक सिटी", "kn": "ಮೆಜೆಸ್ಟಿಕ್ - ಎಲೆಕ್ಟ್ರಾನಿಕ್ ಸಿಟಿ" } },
-  "fare": { "perStage": 5, "minimum": 10, "multiplier": { "adult": 1, "child": 0.5, "senior": 0.75, "ladies_free": 0 } },
+  "fare": { "womenFree": "Shakti", "perStage": 5, "minimum": 10, "multiplier": { "adult": 1, "child": 0.5, "senior": 0.75, "ladies_free": 0 } },
   "stops": [
     { "id": "majestic", "stage": 0, "lat": 12.9774, "lng": 77.5713, "name": { "en": "Kempegowda Bus Station", "hi": "केम्पेगौड़ा बस स्टेशन", "kn": "ಕೆಂಪೇಗೌಡ ಬಸ್ ನಿಲ್ದಾಣ", "ta": "கெம்பேகவுடா பேருந்து நிலையம்", "te": "కెంపేగౌడ బస్ స్టేషన్" }, "aliases": ["majestic", "kbs", "kempegowda", "kempegowda bus stand", "kempegowda bus station", "bus stand", "city bus stand"] },
     { "id": "corporation", "stage": 1, "lat": 12.9667, "lng": 77.5873, "name": { "en": "Corporation Circle", "hi": "कॉर्पोरेशन सर्कल", "kn": "ಕಾರ್ಪೊರೇಷನ್ ವೃತ್ತ", "ta": "கார்ப்பரேஷன் சர்க்கிள்", "te": "కార్పొరేషన్ సర్కిల్" }, "aliases": ["corporation", "corporation circle", "hudson circle"] },

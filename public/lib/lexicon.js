@@ -16,7 +16,7 @@ const NUMBERS = {
 
 const TYPES = {
   adult: { en: 'adult adults full', hi: 'bada bade vayask', kn: 'dodda doddavaru vayaskaru', ta: 'periyavar periyavanga', te: 'pedda peddavaru' },
-  child: { en: 'child children kid kids half', hi: 'bachcha bachche bachchi chota', kn: 'magu makkalu makkala chikka', ta: 'kuzhandai kuzhanthai pillai', te: 'pilla pillalu chinnari' },
+  child: { en: 'child children kid kids half', hi: 'bachcha bachche bachchi chota aadha adha', kn: 'magu makkalu makkala chikka ardha', ta: 'kuzhandai kuzhanthai pillai arai', te: 'pilla pillalu chinnari sagam' },
   senior: { en: 'senior seniors elderly', hi: 'buzurg budha varishth', kn: 'hiriya hiriyaru hiriyara', ta: 'mudiyor muthiyor mootha', te: 'vruddhulu vruddha' },
   ladies_free: { en: 'ladies lady women woman', hi: 'mahila aurat', kn: 'mahile mahileyaru mahileyara shakti', ta: 'pengal magalir', te: 'mahilalu' },
 };

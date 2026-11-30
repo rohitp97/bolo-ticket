@@ -5,6 +5,7 @@ import { understand, keytermsAhead } from '../public/lib/understand.js';
 import { fareFor, progressFromGps, boardingIndex, pointAt } from '../public/lib/route.js';
 import { toLatin, similarity } from '../public/lib/text.js';
 import { gateFrames } from '../public/lib/audio.js';
+import { say } from '../public/lib/i18n.js';
 
 const data = JSON.parse(readFileSync(new URL('../public/data/route.json', import.meta.url)));
 const people = (result) => Object.fromEntries(result.passengers.map((p) => [p.type, p.count]));
@@ -85,7 +86,20 @@ test('GPS settles the same "hospital" once one is behind the bus', () => {
 test('a passed stop is refused with the next stop suggested', () => {
   const result = understand('Majestic ondu ticket', data, 5);
   assert.equal(result.status, 'passed');
+  assert.equal(result.placeStopId, 'majestic');
   assert.equal(result.suggestion, 'silk_board');
+});
+
+test('the passed-stop message tells the passenger where to get down, in their language', () => {
+  assert.equal(say('en').passed('Majestic', 'Silk Board'), 'This bus has already passed Majestic. Please get down at the next stop, Silk Board.');
+  assert.match(say('kn').passed('ಮೆಜೆಸ್ಟಿಕ್', 'ಸಿಲ್ಕ್ ಬೋರ್ಡ್'), /ಮುಂದಿನ ನಿಲ್ದಾಣ, ಸಿಲ್ಕ್ ಬೋರ್ಡ್/);
+  assert.equal(say('en').passed('Majestic', null), 'This bus has already passed Majestic.');
+});
+
+test('"half ticket" is a child ticket in any language', () => {
+  for (const spoken of ['Silk Board ondu half ticket', 'Silk Board ek aadha ticket', 'Silk Board ondu ardha ticket']) {
+    assert.deepEqual(people(understand(spoken, data, START)), { child: 1 }, spoken);
+  }
 });
 
 test('a place off the route is refused', () => {

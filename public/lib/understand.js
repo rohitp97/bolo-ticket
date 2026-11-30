@@ -180,7 +180,8 @@ export function understand(transcript, data, progress, heardLanguage) {
     const status = strongest.kind === 'offRoute' ? 'off_route' : 'passed';
     const walkable = strongest.distance < WORTH_SUGGESTING_M ? strongest.stop?.id : undefined;
     const suggestion = status === 'off_route' ? walkable : data.stops[boarded + 1]?.id;
-    return { ...base, status, place, suggestion, options: [] };
+    const placeStopId = strongest.kind === 'stop' ? strongest.place.id : undefined;
+    return { ...base, status, place, placeStopId, suggestion, options: [] };
   }
   if (!best) return { ...base, status: 'no_match', options: [] };
 
