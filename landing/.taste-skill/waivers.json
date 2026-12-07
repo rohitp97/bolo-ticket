@@ -1,0 +1,6 @@
+[
+ { "check": "row-lines", "target": "div.mo-mq__rail", "reason": "The dealt marquee-row moment moves its words sideways by design, so one item is always partly under its edge fade; reduced motion and phones show a wrapped row." },
+ { "check": "hero-lines", "target": "section.hero h1", "reason": "The page's h1 is final at 39 characters and sets on three lines at 1440; the check pads it to the hero's 48-character maximum." },
+ { "check": "bleed-one-side", "target": "ul.mo-mq__track \"", "reason": "The marquee's moving track is longer than its rail by design; the kit's rail clips it on the wrap lines, nothing shows past x 1360." },
+ { "check": "bleed-one-side", "target": "mo-mq__clone", "reason": "The marquee's cloned track for the seamless loop sits past the rail by design and is clipped by the kit's rail on the wrap lines." }
+]

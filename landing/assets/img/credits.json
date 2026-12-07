@@ -1,0 +1,48 @@
+{
+ "note": "Credits for the photographs in this folder: photos.mjs credits prints the footer block for the ones the pages use.",
+ "photos": [
+  {
+   "file": "photo-f52244360-960.jpg",
+   "files": [
+    "photo-f52244360-500.jpg",
+    "photo-f52244360-960.jpg"
+   ],
+   "id": "f52244360",
+   "alt": "Silk Board (4660852488)",
+   "by": "Ashwin Kumar from Bangalore, India",
+   "licence": "CC BY-SA 2.0",
+   "licenceUrl": "https://creativecommons.org/licenses/by-sa/2.0",
+   "page": "https://commons.wikimedia.org/wiki/File:Silk_Board_(4660852488).jpg",
+   "source": "Wikimedia Commons"
+  },
+  {
+   "file": "photo-f46913087.jpg",
+   "files": [
+    "photo-f46913087-500.jpg",
+    "photo-f46913087-960.jpg",
+    "photo-f46913087.jpg"
+   ],
+   "id": "f46913087",
+   "alt": "Inside Bus Hyderabad",
+   "by": "ReDHumus.Org Abonamos el cambio",
+   "licence": "CC BY-SA 2.0",
+   "licenceUrl": "https://creativecommons.org/licenses/by-sa/2.0",
+   "page": "https://commons.wikimedia.org/wiki/File:Inside_Bus_Hyderabad.jpg",
+   "source": "Wikimedia Commons"
+  },
+  {
+   "file": "photo-f191480927-960.jpg",
+   "files": [
+    "photo-f191480927-500.jpg",
+    "photo-f191480927-960.jpg"
+   ],
+   "id": "f191480927",
+   "alt": "Metro feeder Midi bus(On Bengaluru Sarige Livery) in Vijaya Bank Layout",
+   "by": "Shaymmm",
+   "licence": "CC BY-SA 4.0",
+   "licenceUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+   "page": "https://commons.wikimedia.org/wiki/File:Metro_feeder_Midi_bus(On_Bengaluru_Sarige_Livery)_in_Vijaya_Bank_Layout.jpg",
+   "source": "Wikimedia Commons"
+  }
+ ]
+}

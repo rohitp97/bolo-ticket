@@ -1,0 +1,9 @@
+# design-skill checker output (keep waivers and deal history)
+.taste-skill/*
+!.taste-skill/waivers.json
+!.taste-skill/history.json
+!.taste-skill/layout-history.json
+# unused parts of the copied design kit (never loaded by this page)
+assets/photos/
+assets/objects/
+assets/scenes/
