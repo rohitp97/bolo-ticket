@@ -95,6 +95,15 @@
   }
 
   #features .panel { --p-h: 336px; }
+  /* desktop sections grow past their screens on a short window (a 768px laptop) instead of laying
+     their last rows over the next section; the kit does the same from 640 to 1279 */
+  @media (min-width: 1280px) {
+    main > :is(section, .section):not(.hero, .section--hero), footer.closing { height: auto; min-height: calc(var(--h, 1) * 100svh); }
+    :where(main > :is(section, .section):not(.hero, .section--hero), footer.closing) { display: flex; flex-direction: column; }
+    main > :is(section, .section):not(.hero, .section--hero) > :is(.wrap, .container), footer.closing > .wrap { flex: 1 0 auto; height: auto; min-height: 0; }
+  }
+  .closing__cta.close--type > .btn--xl { align-self: start; }
+  @media (min-width: 1024px) { #machine .app { min-height: 460px; } }
   #languages .mq { margin-top: var(--s-7); }
   @media (max-width: 359px) { header.nav .nav__bar > .nav__actions { display: none; } header.nav:not(.is-open) .nav__bar > .nav__actions + .nav__toggle { margin-left: auto; } }
   @media (max-width: 639px) {
@@ -391,7 +400,7 @@
         <h2 id="close-h">Issue a ticket by voice on route K-356</h2>
         <p class="t-small muted">Allow the microphone, tap Speak and say &ldquo;Silk Board ge eradu ticket&rdquo;. Works in Chrome and Edge.</p>
       </div>
-      <a class="btn btn--primary btn--xl btn--wide" href="https://bolo-ticket.vercel.app">Try the live demo<svg class="m-arrow" viewBox="0 0 12 12" aria-hidden="true"><path class="m-arrow__stem" d="M1 6h8"/><path class="m-arrow__head" d="M4.5 2.5 8 6l-3.5 3.5"/></svg></a>
+      <a class="btn btn--primary btn--xl" href="https://bolo-ticket.vercel.app">Try the live demo<svg class="m-arrow" viewBox="0 0 12 12" aria-hidden="true"><path class="m-arrow__stem" d="M1 6h8"/><path class="m-arrow__head" d="M4.5 2.5 8 6l-3.5 3.5"/></svg></a>
     </div>
     <div class="closing__links">
       <div class="grid">
