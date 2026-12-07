@@ -48,7 +48,28 @@ function svg(markup) {
 }
 const t = (key) => label(state.settings.screenLang, key);
 const button = (text, onclick, kind = '') => h('button', { class: `btn ${kind}`, type: 'button', onclick }, text);
-const show = (...children) => { screen.replaceChildren(...children.flat().filter(Boolean)); screen.scrollTop = 0; };
+// A new screen slides in once; a redraw of the same screen (a counter tap) changes in place.
+const redraw = (...children) => screen.replaceChildren(...children.flat().filter(Boolean));
+const show = (...children) => {
+  redraw(...children);
+  screen.scrollTop = 0;
+  screen.classList.remove('swap');
+  void screen.offsetWidth;
+  screen.classList.add('swap');
+};
+const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+function countUp(node, from, to, ms = 320) {
+  if (calm() || from === to) return;
+  const begin = performance.now();
+  node.textContent = `₹${from}`;
+  const frame = (now) => {
+    if (!node.isConnected) return;
+    const p = Math.min(1, (now - begin) / ms);
+    node.textContent = `₹${Math.round(from + (to - from) * (1 - (1 - p) ** 3))}`;
+    if (p < 1) requestAnimationFrame(frame);
+  };
+  requestAnimationFrame(frame);
+}
 const stopById = (id) => state.data.stops.find((stop) => stop.id === id);
 const boarding = () => state.data.stops[Math.min(boardingIndex(state.progress), state.data.stops.length - 1)];
 const stopsAhead = () => state.data.stops.slice(boardingIndex(state.progress) + 1);
@@ -99,6 +120,8 @@ function listen() {
   const box = h('textarea', { 'aria-label': t('listening'), placeholder: mode === 'flow' ? 'Dictate with Wispr Flow here' : '', spellcheck: false });
   const fill = h('i');
   const meter = h('div', { class: 'meter', hidden: mode !== 'sarvam' }, fill);
+  const wave = h('div', { class: 'wave', 'aria-hidden': 'true' },
+    [0.55, 0.8, 1, 0.7, 0.95, 0.6, 0.85].map((k, i) => h('i', { style: `--i:${i};--k:${k}` })));
   const note = h('p', { class: 'small center' }, t('hold'));
 
   const stop = () => { finished = true; clearTimeout(settle); clearTimeout(silence); abort.abort(); state.stopListening = null; };
@@ -113,7 +136,7 @@ function listen() {
   });
   box.addEventListener('keydown', (event) => { if (event.key === 'Enter') { event.preventDefault(); finish(box.value); } });
 
-  show(h('div', { class: 'pulse' }), h('p', { class: 'mid center' }, t('listening')), note, box, meter, h('div', { class: 'grow' }),
+  show(wave, h('p', { class: 'mid center' }, h('span', { class: 'rec', 'aria-hidden': 'true' }), t('listening')), note, box, meter, h('div', { class: 'grow' }),
     h('div', { class: 'row' }, button(t('cancel'), () => { stop(); home(); }), button(t('submit'), () => finish(box.value), 'go')));
   box.focus();
 
@@ -122,7 +145,12 @@ function listen() {
   if (mode === 'sarvam') {
     recordRequest({
       silenceMs: SILENCE_MS, signal: abort.signal,
-      onLevel: (rms, open) => { fill.style.width = `${Math.min(100, rms * 400)}%`; meter.classList.toggle('open', open); },
+      onLevel: (rms, open) => {
+        fill.style.width = `${Math.min(100, rms * 400)}%`;
+        meter.classList.toggle('open', open);
+        wave.classList.add('live');
+        wave.style.setProperty('--lvl', Math.min(1, rms * 6).toFixed(2));
+      },
     }).then(async (audio) => {
       if (finished || abort.signal.aborted) return;
       if (!audio) return finish('');
@@ -196,6 +224,7 @@ async function handle(transcript, heardLanguage) {
 function home() {
   state.stopListening?.();
   state.order = null;
+  drawStrip();
   const ahead = stopsAhead();
   const online = navigator.onLine;
   show(
@@ -204,8 +233,8 @@ function home() {
       h('div', { class: 'card' }, h('div', { class: 'small' }, t('next')), h('div', { class: 'mid' }, ahead[0] ? nameFor(ahead[0]) : '—'))),
     h('div', { class: 'grow' }),
     !ahead.length ? h('p', { class: 'note center' }, t('lastStop'))
-      : online ? h('button', { class: 'speak', type: 'button', onclick: () => { state.fails = 0; listen(); } },
-        svg('<svg width="56" height="56" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3" fill="currentColor"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>'), t('speak'))
+      : online ? h('div', { class: 'speak-wrap' }, h('button', { class: 'speak', type: 'button', onclick: () => { state.fails = 0; listen(); } },
+        svg('<svg width="56" height="56" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3" fill="currentColor"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>'), t('speak')))
         : h('p', { class: 'note center' }, t('offline')),
     h('div', { class: 'grow' }),
     h('p', { class: 'small center' }, 'Speech is used only to read this request. Bolo Ticket stores no audio.'),
@@ -235,8 +264,10 @@ function confirm(order, { silent = false } = {}) {
   for (const { type, count } of order.passengers) counts[type === 'ladies_free' && !scheme ? 'adult' : type] += count;
   let womenTapped = !counts.ladies_free;
   const stop = stopById(order.stopId);
+  drawStrip(stop.id);
   const lang = order.language || state.settings.screenLang;
-  const passengers = () => TYPES.filter((type) => counts[type]).map((type) => ({ type, count: counts[type] }));
+  let first = true, bumped = null, shownTotal = null;
+  const passengers =() => TYPES.filter((type) => counts[type]).map((type) => ({ type, count: counts[type] }));
   const each = Object.fromEntries(fareFor(state.data, boarding(), stop, TYPES.map((type) => ({ type, count: 1 }))).lines.map((line) => [line.type, line.each]));
   if (!silent) {
     const total = fareFor(state.data, boarding(), stop, passengers()).total;
@@ -248,6 +279,7 @@ function confirm(order, { silent = false } = {}) {
     const waiting = type === 'ladies_free' && counts.ladies_free && !womenTapped;
     const step = (by) => () => {
       counts[type] = Math.min(20, Math.max(0, counts[type] + by));
+      bumped = type;
       if (type === 'ladies_free') womenTapped = by > 0 || !counts.ladies_free || womenTapped;
       draw();
     };
@@ -257,7 +289,7 @@ function confirm(order, { silent = false } = {}) {
       h('span', { class: 'price' }, `₹${each[type]}`),
       h('div', { class: 'step' },
         h('button', { type: 'button', 'aria-label': `${name} −`, onclick: step(-1) }, '−'),
-        h('output', { class: 'count' }, String(counts[type])),
+        h('output', { class: `count${bumped === type ? ' bump' : ''}` }, String(counts[type])),
         h('button', { type: 'button', 'aria-label': `${name} +`, onclick: step(1) }, '+')),
       waiting ? h('button', { class: 'tap', type: 'button', onclick: () => { womenTapped = true; draw(); } }, `✓ ${t('tapWoman')}`)
         : counts[type] > 0 && CONCESSIONS.has(type) && h('span', { class: 'tag' }, t('check')));
@@ -267,18 +299,23 @@ function confirm(order, { silent = false } = {}) {
     const fare = fareFor(state.data, boarding(), stop, passengers());
     const ready = passengers().length > 0 && womenTapped;
     const ticketOrder = { ...order, passengers: passengers() };
-    show(
+    const totalNumber = h('span', { 'aria-hidden': 'true' }, `₹${fare.total}`);
+    (first ? show : redraw)(
       order.transcript && h('p', { class: 'small' }, `${t('heard')} (${LANGUAGE_NAMES[lang]}): “${order.transcript}”`),
       h('div', { class: 'big', id: 'stop-name' }, nameFor(stop)),
       h('div', { class: 'small' }, [lang !== state.settings.screenLang && stopName(stop, lang), order.via && `${t('near')}: ${order.via}`].filter(Boolean).join(' · ')),
       order.corrected && h('p', { class: 'note' }, t('changed')),
       h('div', { class: 'kpis' }, TYPES.filter((type) => type !== 'ladies_free' || scheme).map(card)),
-      h('div', { class: 'line' }, h('span', { class: 'mid' }, t('total')), h('span', { class: 'total' }, `₹${fare.total}`)),
+      h('div', { class: 'line' }, h('span', { class: 'mid' }, t('total')), h('span', { class: 'total' }, totalNumber, h('span', { class: 'sr' }, `₹${fare.total}`))),
       !womenTapped && h('p', { class: 'note' }, t('confirmWomen')),
       h('div', { class: 'grow' }),
       h('div', { class: 'row' }, button(t('changeStop'), () => pickStop(ticketOrder)),
         h('button', { class: 'btn go', type: 'button', disabled: !ready, onclick: () => (fare.total ? pay(ticketOrder, fare) : issue(ticketOrder, fare, 'free')) }, t('correct'))),
     );
+    if (shownTotal !== null) countUp(totalNumber, shownTotal, fare.total);
+    shownTotal = fare.total;
+    first = false;
+    bumped = null;
   };
   draw();
 }
@@ -347,15 +384,18 @@ function issue(order, fare, paidBy) {
   const ticket = { number, from: boarding().id, to: order.stopId, lines: fare.lines, total: fare.total, paidBy, byVoice: Boolean(order.transcript), time: new Date().toISOString() };
   state.trip = [...state.trip, ticket];
   store('bolo.trip', state.trip);
+  const done = button(t('done'), home, 'go');
+  done.append(h('span', { class: 'countdown', 'aria-hidden': 'true' }));
   show(
-    h('p', { class: 'mid center' }, `✓ ${t('printed')}`),
-    h('div', { class: 'ticket' },
+    h('p', { class: 'mid center printed' }, svg('<svg class="tick" viewBox="0 0 24 24" width="26" height="26" aria-hidden="true"><circle cx="12" cy="12" r="11" fill="#0b7a4b"/><path d="M7 12.5l3.2 3.2L17 9" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>'), t('printed')),
+    h('div', { class: 'slot', 'aria-hidden': 'true' }),
+    h('div', { class: 'paper print' }, h('div', { class: 'ticket' },
       h('strong', {}, `Bus ${state.data.route.id} · ${number.slice(-4)}`), h('br'),
       `${nameFor(stopById(ticket.from))} → ${nameFor(stopById(ticket.to))}`, h('br'),
       ticket.lines.map((line) => [`${line.count} ${typeName(state.settings.screenLang, line.type)}  ₹${line.amount}`, h('br')]),
-      h('strong', {}, `${t('total')} ₹${ticket.total} (${paidBy})`), h('br'), new Date(ticket.time).toLocaleString('en-IN')),
+      h('strong', {}, `${t('total')} ₹${ticket.total} (${paidBy})`), h('br'), new Date(ticket.time).toLocaleString('en-IN'))),
     h('p', { class: 'small center' }, 'Demo ticket. No real fare was charged.'),
-    h('div', { class: 'grow' }), button(t('done'), home, 'go'));
+    h('div', { class: 'grow' }), done);
   const shown = screen.firstElementChild;
   setTimeout(() => { if (screen.firstElementChild === shown) home(); }, 3000);
 }
@@ -376,6 +416,29 @@ function tripLog() {
   );
 }
 
+/* ---------- route strip: the bus moving along its line ---------- */
+
+let strip = null;
+function drawStrip(destination = state.order?.stopId ?? null) {
+  const stops = state.data.stops;
+  const last = stops.length - 1;
+  if (!strip) {
+    strip = h('div', { class: 'strip', 'aria-hidden': 'true' },
+      h('div', { class: 'track' }, h('b', { class: 'done' }),
+        stops.map((stop, i) => h('i', { style: `--x:${(i / last) * 100}%` })),
+        h('span', { class: 'bus' }, svg('<svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><rect x="4" y="2" width="16" height="17" rx="3" fill="currentColor"/><rect x="6.5" y="5" width="11" height="6" rx="1" fill="#ffc53d"/><circle cx="8" cy="15" r="1.3" fill="#ffc53d"/><circle cx="16" cy="15" r="1.3" fill="#ffc53d"/><rect x="6" y="18" width="3" height="4" rx="1" fill="currentColor"/><rect x="15" y="18" width="3" height="4" rx="1" fill="currentColor"/></svg>'))),
+      h('div', { class: 'ends' }, h('span'), h('span')));
+    document.querySelector('.bar').after(strip);
+  }
+  strip.querySelector('.track').style.setProperty('--p', `${(Math.min(state.progress, last) / last) * 100}%`);
+  strip.querySelectorAll('.track i').forEach((dot, i) => {
+    dot.classList.toggle('past', i <= state.progress);
+    dot.classList.toggle('dest', stops[i].id === destination);
+  });
+  const ends = (state.data.route.name[state.settings.screenLang] || state.data.route.name.en).split(' - ');
+  strip.querySelectorAll('.ends span').forEach((span, i) => { span.textContent = ends[i] ?? ''; });
+}
+
 /* ---------- demo controls ---------- */
 
 function setting(text, key, options) {
@@ -385,11 +448,17 @@ function setting(text, key, options) {
 
 function drawPanel() {
   const where = h('p', { class: 'small' });
-  const describe = () => { where.textContent = `At or after ${boarding().name.en}. ${stopsAhead().length} stops ahead.`; };
-  const slider = h('input', { type: 'range', min: 0, max: state.data.stops.length - 1, step: 0.1, value: state.progress, 'aria-label': 'Bus position',
+  const last = state.data.stops.length - 1;
+  const slider = h('input', { type: 'range', min: 0, max: last, step: 0.1, value: state.progress, 'aria-label': 'Bus position',
     oninput: (event) => { stopGps(); state.progress = Number(event.target.value); describe(); home(); } });
+  const describe = () => {
+    where.textContent = `At or after ${boarding().name.en}. ${stopsAhead().length} stops ahead.`;
+    slider.style.setProperty('--pct', `${(state.progress / last) * 100}%`);
+  };
   describe();
+  drawStrip();
   const using = { sarvam: 'Sarvam speech with near-field gate', browser: 'browser speech recognition', flow: 'text box (Wispr Flow dictation or typing)' }[engine()];
+  document.getElementById('engine').textContent = { sarvam: 'Sarvam voice live', browser: 'Browser speech live', flow: 'Text box mode' }[engine()];
   panel.replaceChildren(
     h('section', {}, h('h2', {}, 'Move the bus (GPS simulator)'), slider, where,
       h('button', { class: 'chip', type: 'button', onclick: toggleGps }, state.gps === null ? 'Use this device’s GPS' : 'Stop using device GPS')),
@@ -427,6 +496,10 @@ async function start() {
   state.data = await api('data/route.json');
   state.sarvam = (await api('/api/config').catch(() => ({}))).sarvam === true;
   document.getElementById('route').textContent = `Bus ${state.data.route.id}`;
+  const clock = document.getElementById('clock');
+  const tick = () => { const now = new Date(); clock.dateTime = now.toISOString(); clock.textContent = now.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', hour12: false }); };
+  tick();
+  setInterval(tick, 15000);
   addEventListener('online', () => { if (!state.order) home(); });
   addEventListener('offline', () => { if (!state.order) home(); });
   drawPanel();
