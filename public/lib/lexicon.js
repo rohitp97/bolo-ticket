@@ -12,7 +12,22 @@ const NUMBERS = {
   8: { en: 'eight', hi: 'aath', kn: 'entu', ta: 'ettu', te: 'enimidi' },
   9: { en: 'nine', hi: 'nau', kn: 'ombattu', ta: 'onbathu', te: 'tommidi' },
   10: { en: 'ten', hi: 'das', kn: 'hattu', ta: 'pathu', te: 'padi' },
+  11: { en: 'eleven', hi: 'gyarah', kn: 'hannondu' },
+  12: { en: 'twelve', hi: 'barah', kn: 'hanneradu' },
+  13: { en: 'thirteen', hi: 'terah', kn: 'hadimooru' },
+  14: { en: 'fourteen', hi: 'chaudah', kn: 'hadinalku' },
+  15: { en: 'fifteen', hi: 'pandrah', kn: 'hadinaidu' },
+  16: { en: 'sixteen', hi: 'solah', kn: 'hadinaaru' },
+  17: { en: 'seventeen', hi: 'satrah', kn: 'hadinelu' },
+  18: { en: 'eighteen', hi: 'atharah', kn: 'hadinentu' },
+  19: { en: 'nineteen', hi: 'unnis', kn: 'hattombattu' },
+  20: { en: 'twenty', hi: 'bees', kn: 'ippattu' },
+  30: { en: 'thirty', hi: 'tees', kn: 'moovattu' },
+  40: { en: 'forty', hi: 'chalis', kn: 'nalavattu' },
 };
+
+// "twenty five": a tens word followed by a unit adds up instead of replacing it.
+export const TENS = new Set([20, 30, 40]);
 
 const TYPES = {
   adult: { en: 'adult adults full', hi: 'bada bade vayask', kn: 'dodda doddavaru vayaskaru', ta: 'periyavar periyavanga', te: 'pedda peddavaru' },
@@ -31,6 +46,21 @@ const CATEGORIES = {
 
 const TICKET = 'ticket tickets tikit tikat seat seats';
 const CORRECTION = 'no nahi nahin illa alla illai kaadu sorry wait';
+
+// Words that change what the passenger wants, not where they are going.
+const PERIODS = {
+  daily: 'daily day dina dinada din roj rozana naal',
+  weekly: 'weekly week vaara vaarada hafta saptah',
+  monthly: 'monthly month tingalu tingala mahina mahine masik maasa',
+};
+const CANCEL = 'cancel beda bedaa bedi rehne chhodo venda vendam vaddu nevermind forget';
+const QUESTION = 'much kitna kitne kitni eshtu yeshtu evvalavu evlo entha enta fare price cost charge rate';
+const HAVE = 'have got ide ideyalla hai irukku iruku undi';
+const NEXT = 'next agla agle mundina mundhina mundina adutha aduthu taruvata';
+const LAST = 'last aakhri akhri antim kone koneya kadaisi chivari final';
+// "me and my wife" is two people. Words passengers use to address the conductor (anna, akka, amma) are left out.
+const COMPANIONS = 'wife husband friend friends colleague mother father mom dad brother sister biwi patni pati dost maa mummy papa bhai behen hendathi hendti ganda snehita snehitaru thamma thangi manaivi kanavan nanban bharya bharta snehitudu';
+const SELF = 'me i my myself main mera meri hum naanu nanna nanu naan en nenu';
 
 // Function words that carry no destination but do tell us the language.
 const FILLERS = {
@@ -74,17 +104,44 @@ for (const [lang, words] of Object.entries(FILLERS)) noteLanguage(words, lang);
 index(tickets, TICKET, true);
 index(corrections, CORRECTION, true);
 
+noteLanguage('ide ideyalla beda bedaa eshtu yeshtu tingalu tingala vaara vaarada dina dinada hendathi ganda', 'kn');
+noteLanguage('irukku iruku venda vendam evvalavu evlo', 'ta');
+noteLanguage('undi vaddu entha enta', 'te');
+noteLanguage('hai rehne chhodo kitna kitne kitni mahina hafta din roj biwi', 'hi');
+
+const periods = new Map();
+for (const [period, words] of Object.entries(PERIODS)) index(periods, words, period);
+const wordSet = (words) => new Set(words.split(' ').map(soundKey));
+const cancels = wordSet(CANCEL);
+const questions = wordSet(QUESTION);
+const haves = wordSet(HAVE);
+const nexts = wordSet(NEXT);
+const lasts = wordSet(LAST);
+const companions = wordSet(COMPANIONS);
+const selves = wordSet(SELF);
+
 const fillers = new Map();
 for (const words of Object.values(FILLERS)) index(fillers, words, true);
 
 export function classify(token) {
   if (/^\d{1,2}$/.test(token)) return { kind: 'number', value: Number(token) };
+  // "pass" and Hindi "paas" (near) sound alike, so only the spelling "pass" counts.
+  if (token === 'pass' || token === 'passes') return { kind: 'pass' };
   const key = soundKey(token);
   if (numbers.has(key)) return { kind: 'number', value: numbers.get(key) };
   if (types.has(key)) return { kind: 'type', value: types.get(key) };
   if (tickets.has(key)) return { kind: 'ticket' };
   if (corrections.has(key)) return { kind: 'correction' };
   if (categories.has(key)) return { kind: 'category', value: categories.get(key) };
+  // None of these name a place, so none may be fuzzy-matched to one ("daily" is not "Dairy Circle").
+  if (periods.has(key)) return { kind: 'period', value: periods.get(key) };
+  if (cancels.has(key)) return { kind: 'cancel' };
+  if (questions.has(key)) return { kind: 'question' };
+  if (nexts.has(key)) return { kind: 'relative', value: 'next' };
+  if (lasts.has(key)) return { kind: 'relative', value: 'last' };
+  if (companions.has(key)) return { kind: 'companion' };
+  if (selves.has(key)) return { kind: 'self' };
+  if (haves.has(key)) return { kind: 'have' };
   if (fillers.has(key)) return { kind: 'filler' };
   return { kind: 'word' };
 }
@@ -93,6 +150,7 @@ export function classify(token) {
 export function wordLanguage(tokens) {
   const votes = {};
   for (const token of tokens) {
+    if (token === 'pass' || token === 'passes') continue; // sounds like Hindi "paas" but is said in every language
     const langs = languages.get(soundKey(token));
     if (!langs) continue;
     for (const lang of langs) votes[lang] = (votes[lang] || 0) + (lang === 'en' ? 0.4 : 1 / langs.size);

@@ -8,6 +8,21 @@ const UI = {
   kn: { speak: 'ಮಾತನಾಡಿ', next: 'ಮುಂದಿನ ನಿಲ್ದಾಣ', from: 'ಹತ್ತಿದ ನಿಲ್ದಾಣ', keypad: 'ಕೀಪ್ಯಾಡ್', log: 'ಟ್ರಿಪ್ ಲಾಗ್', listening: 'ಕೇಳುತ್ತಿದೆ…', hold: 'ಯಂತ್ರವನ್ನು ಪ್ರಯಾಣಿಕರ ಕಡೆ ಹಿಡಿಯಿರಿ', heard: 'ಕೇಳಿದ್ದು', correct: 'ಸರಿ', change: 'ಬದಲಿಸಿ', total: 'ಒಟ್ಟು', check: 'ಅರ್ಹತೆ ಪರಿಶೀಲಿಸಿ', choose: 'ಯಾವ ನಿಲ್ದಾಣ?', pay: 'ಬಸ್‌ನ QR ಕೋಡ್ ಸ್ಕ್ಯಾನ್ ಮಾಡಲು ಹೇಳಿ', upi: 'UPI ಪಾವತಿ', cash: 'ನಗದು ಪಾವತಿ', notVerified: 'ಪಾವತಿ ತಾನಾಗಿ ಪರಿಶೀಲನೆಯಾಗಿಲ್ಲ. ಪ್ರಯಾಣಿಕರ ಸ್ಕ್ರೀನ್ ನೋಡಿ.', retry: 'ಮತ್ತೆ', cancel: 'ರದ್ದು', done: 'ಆಯಿತು', offline: 'ಧ್ವನಿ ಇಲ್ಲ, ಕೀಪ್ಯಾಡ್ ಬಳಸಿ', near: 'ಹತ್ತಿರ', changed: 'ಪ್ರಯಾಣಿಕರು ತಿದ್ದಿಕೊಂಡರು', issue: 'ಟಿಕೆಟ್ ಮುದ್ರಿಸಿ', pick: 'ನಿಲ್ದಾಣ ಆರಿಸಿ', lastStop: 'ಕೊನೆಯ ನಿಲ್ದಾಣ ಬಂದಿದೆ', ticket: 'ಟಿಕೆಟ್', settings: 'ಸೆಟ್ಟಿಂಗ್ಸ್', suggest: 'ಮುಂದಿನ ಹತ್ತಿರದ ನಿಲ್ದಾಣ', away: 'ಮೀ ದೂರ', printed: 'ಟಿಕೆಟ್ ಮುದ್ರಣವಾಯಿತು', submit: 'ಇದನ್ನು ಓದಿ', man: 'ಪುರುಷ', adult: 'ವಯಸ್ಕರು', woman: 'ಮಹಿಳೆ · ಉಚಿತ', half: 'ಅರ್ಧ (ಮಗು)', senior: 'ಹಿರಿಯರು', tapWoman: 'ದೃಢೀಕರಿಸಿ', confirmWomen: 'ನೋಡಿ, ನಂತರ ✓ ಒತ್ತಿ ಮಹಿಳೆಯ ಉಚಿತ ಟಿಕೆಟ್ ದೃಢೀಕರಿಸಿ.', changeStop: 'ನಿಲ್ದಾಣ ಬದಲಿಸಿ' },
 };
 
+// Passes, fare questions and the fallback banner.
+const MORE = {
+  en: { fareTitle: 'Fare', perTicket: 'per ticket', issueTicket: 'Issue ticket', validTill: 'Valid till', pickPass: 'Which pass?', passHolder: 'Pass holder', checkPassNote: 'Check the pass: photo, name and date. No ticket is needed if it is valid.', passValid: 'Pass is valid', passInvalid: 'Not valid, sell a ticket', passChecked: 'Pass checked', bigGroup: 'Large group: count the passengers before issuing.', passes: 'passes', fallback: 'Sarvam unavailable, using browser speech', micBlocked: 'Microphone is blocked. Type or dictate here.' },
+  hi: { fareTitle: 'किराया', perTicket: 'प्रति टिकट', issueTicket: 'टिकट दें', validTill: 'मान्य', pickPass: 'कौन सा पास?', passHolder: 'पास वाले यात्री', checkPassNote: 'पास जाँचें: फ़ोटो, नाम और तारीख़। सही हो तो टिकट नहीं चाहिए।', passValid: 'पास सही है', passInvalid: 'सही नहीं, टिकट दें', passChecked: 'पास जाँचा गया', bigGroup: 'बड़ा समूह: टिकट से पहले यात्री गिनें।', passes: 'पास', fallback: 'Sarvam उपलब्ध नहीं, ब्राउज़र स्पीच चालू', micBlocked: 'माइक बंद है। यहाँ लिखें या बोलकर लिखवाएँ।' },
+  kn: { fareTitle: 'ದರ', perTicket: 'ಪ್ರತಿ ಟಿಕೆಟ್', issueTicket: 'ಟಿಕೆಟ್ ನೀಡಿ', validTill: 'ಮಾನ್ಯ', pickPass: 'ಯಾವ ಪಾಸ್?', passHolder: 'ಪಾಸ್ ಹೊಂದಿರುವವರು', checkPassNote: 'ಪಾಸ್ ಪರಿಶೀಲಿಸಿ: ಫೋಟೋ, ಹೆಸರು, ದಿನಾಂಕ. ಸರಿಯಿದ್ದರೆ ಟಿಕೆಟ್ ಬೇಡ.', passValid: 'ಪಾಸ್ ಸರಿಯಿದೆ', passInvalid: 'ಸರಿಯಿಲ್ಲ, ಟಿಕೆಟ್ ನೀಡಿ', passChecked: 'ಪಾಸ್ ಪರಿಶೀಲಿಸಲಾಗಿದೆ', bigGroup: 'ದೊಡ್ಡ ಗುಂಪು: ಟಿಕೆಟ್ ಮೊದಲು ಪ್ರಯಾಣಿಕರನ್ನು ಎಣಿಸಿ.', passes: 'ಪಾಸ್', fallback: 'Sarvam ಲಭ್ಯವಿಲ್ಲ, ಬ್ರೌಸರ್ ಧ್ವನಿ ಬಳಸಲಾಗುತ್ತಿದೆ', micBlocked: 'ಮೈಕ್ ನಿರ್ಬಂಧಿಸಲಾಗಿದೆ. ಇಲ್ಲಿ ಟೈಪ್ ಮಾಡಿ ಅಥವಾ ಹೇಳಿ ಬರೆಸಿ.' },
+};
+
+const PASS_NAMES = {
+  en: { daily: 'Daily pass', weekly: 'Weekly pass', monthly: 'Monthly pass' },
+  hi: { daily: 'दैनिक पास', weekly: 'साप्ताहिक पास', monthly: 'मासिक पास' },
+  kn: { daily: 'ದಿನದ ಪಾಸ್', weekly: 'ವಾರದ ಪಾಸ್', monthly: 'ತಿಂಗಳ ಪಾಸ್' },
+  ta: { daily: 'தினசரி பாஸ்', weekly: 'வாராந்திர பாஸ்', monthly: 'மாதாந்திர பாஸ்' },
+  te: { daily: 'రోజువారీ పాస్', weekly: 'వారపు పాస్', monthly: 'నెలవారీ పాస్' },
+};
+
 const TYPES = {
   en: { adult: 'adult', child: 'child', senior: 'senior', ladies_free: 'ladies free' },
   hi: { adult: 'वयस्क', child: 'बच्चा', senior: 'वरिष्ठ', ladies_free: 'महिला मुफ़्त' },
@@ -24,7 +39,18 @@ const SAY = {
   te: { rupees: 'రూపాయలు', free: 'ఉచితం', retry: 'స్టాప్ అర్థం కాలేదు, దయచేసి మళ్ళీ చెప్పండి.', silence: 'ఏమీ వినిపించలేదు.', passed: (p, n) => `ఈ బస్సు ${p} దాటిపోయింది.${n ? ` దయచేసి తర్వాతి స్టాప్, ${n}, వద్ద దిగండి.` : ''}`, off_route: (p) => `ఈ బస్సు ${p} వెళ్ళదు.` },
 };
 
-export const label = (lang, key) => UI[lang]?.[key] ?? UI.en[key];
+// Said to the passenger, in their language.
+const ASK = {
+  en: { fare: (s, n) => `${s}: ${n} rupees per ticket.`, showPass: 'Please show your pass.' },
+  hi: { fare: (s, n) => `${s}: एक टिकट ${n} रुपये।`, showPass: 'कृपया अपना पास दिखाइए।' },
+  kn: { fare: (s, n) => `${s}: ಒಂದು ಟಿಕೆಟ್‌ಗೆ ${n} ರೂಪಾಯಿ.`, showPass: 'ದಯವಿಟ್ಟು ನಿಮ್ಮ ಪಾಸ್ ತೋರಿಸಿ.' },
+  ta: { fare: (s, n) => `${s}: ஒரு டிக்கெட் ${n} ரூபாய்.`, showPass: 'தயவுசெய்து உங்கள் பாஸைக் காட்டுங்கள்.' },
+  te: { fare: (s, n) => `${s}: ఒక్క టికెట్ ${n} రూపాయలు.`, showPass: 'దయచేసి మీ పాస్ చూపించండి.' },
+};
+
+export const label = (lang, key) => UI[lang]?.[key] ?? MORE[lang]?.[key] ?? UI.en[key] ?? MORE.en[key];
+export const passName = (lang, type) => (PASS_NAMES[lang] || PASS_NAMES.en)[type];
+export const ask = (lang) => ASK[lang] || ASK.en;
 export const typeName = (lang, type) => (TYPES[lang] || TYPES.en)[type];
 export const say = (lang) => SAY[lang] || SAY.en;
 export const stopName = (stop, lang) => stop.name[lang] || stop.name.en;

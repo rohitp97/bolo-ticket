@@ -198,6 +198,7 @@ textarea:focus { outline: none; border-color: var(--go); box-shadow: 0 0 0 4px #
 .chip { padding: 7px 12px; border: 1px solid #10201a33; border-radius: 99px; background: #fff; font-size: 13px; text-align: left; transition: transform 0.15s ease-out, border-color 0.15s, background-color 0.15s; }
 .chip:hover { border-color: var(--go); background: var(--go-soft); }
 .chip:active { transform: scale(0.96); }
+.chip.on { border-color: var(--go); background: var(--go); color: #fff; font-weight: 600; }
 
 @media (max-width: 480px) {
   .top { display: none; }

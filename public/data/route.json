@@ -1,6 +1,7 @@
 {
   "note": "Illustrative demo data. Stop order follows the Hosur Road corridor in Bengaluru; coordinates are approximate and fares are not official BMTC fares.",
   "route": { "id": "K-356", "name": { "en": "Majestic - Electronic City", "hi": "मैजेस्टिक - इलेक्ट्रॉनिक सिटी", "kn": "ಮೆಜೆಸ್ಟಿಕ್ - ಎಲೆಕ್ಟ್ರಾನಿಕ್ ಸಿಟಿ" } },
+  "passes": { "daily": { "price": 100, "days": 1 }, "weekly": { "price": 420, "days": 7 }, "monthly": { "price": 1500, "days": 30 } },
   "fare": { "womenFree": "Shakti", "perStage": 5, "minimum": 10, "multiplier": { "adult": 1, "child": 0.5, "senior": 0.75, "ladies_free": 0 } },
   "stops": [
     { "id": "majestic", "stage": 0, "lat": 12.9774, "lng": 77.5713, "name": { "en": "Kempegowda Bus Station", "hi": "केम्पेगौड़ा बस स्टेशन", "kn": "ಕೆಂಪೇಗೌಡ ಬಸ್ ನಿಲ್ದಾಣ", "ta": "கெம்பேகவுடா பேருந்து நிலையம்", "te": "కెంపేగౌడ బస్ స్టేషన్" }, "aliases": ["majestic", "kbs", "kempegowda", "kempegowda bus stand", "kempegowda bus station", "bus stand", "city bus stand"] },
@@ -34,6 +35,14 @@
     { "name": "Marathahalli", "lat": 12.9569, "lng": 77.7011, "aliases": ["marathahalli"] },
     { "name": "Koramangala", "lat": 12.9352, "lng": 77.6245, "aliases": ["koramangala"] },
     { "name": "Jayanagar", "lat": 12.9299, "lng": 77.5824, "aliases": ["jayanagar"] },
-    { "name": "Airport", "lat": 13.1986, "lng": 77.7066, "aliases": ["airport"] }
+    { "name": "Airport", "lat": 13.1986, "lng": 77.7066, "aliases": ["airport"] },
+    { "name": "BTM Layout", "lat": 12.9166, "lng": 77.6101, "aliases": ["btm layout", "btm"] },
+    { "name": "HSR Layout", "lat": 12.9116, "lng": 77.6389, "aliases": ["hsr layout", "hsr"] },
+    { "name": "MG Road", "lat": 12.9756, "lng": 77.6066, "aliases": ["mg road"] },
+    { "name": "Indiranagar", "lat": 12.9784, "lng": 77.6408, "aliases": ["indiranagar", "indira nagar"] },
+    { "name": "Bellandur", "lat": 12.9257, "lng": 77.6763, "aliases": ["bellandur"] },
+    { "name": "JP Nagar", "lat": 12.9063, "lng": 77.5857, "aliases": ["jp nagar", "jayaprakash nagar"] },
+    { "name": "Shivajinagar", "lat": 12.9857, "lng": 77.6050, "aliases": ["shivajinagar", "shivaji nagar"] },
+    { "name": "KR Puram", "lat": 13.0076, "lng": 77.6950, "aliases": ["kr puram", "krishnarajapuram"] }
   ]
 }

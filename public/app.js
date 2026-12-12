@@ -1,6 +1,6 @@
 import { understand, keytermsAhead } from './lib/understand.js';
 import { boardingIndex, fareFor, progressFromGps } from './lib/route.js';
-import { label, typeName, say, stopName, readback, LANGUAGE_NAMES } from './lib/i18n.js';
+import { label, typeName, say, stopName, readback, passName, ask, LANGUAGE_NAMES } from './lib/i18n.js';
 import { recordRequest } from './lib/audio.js';
 
 const TYPES = ['adult', 'child', 'senior', 'ladies_free'];
@@ -16,6 +16,7 @@ const SAMPLES = [
   'hospital ke paas ek ticket', 'Infosys ondu ticket', 'Kudlu Gate ondu ladies ticket',
   'arre phone kaun utha raha tha Silk Board do ticket kal milte office mein',
   'Silk Board two adults, no, one adult one child', 'silk bode eradu', 'Majestic ondu ticket', 'Whitefield ek ticket', 'kal office mein meeting tha yaar',
+  'ondu daily pass', 'pass ide', 'Silk Board kitna hai?', 'me and my wife to Madiwala', 'next stop', 'BTM Layout ge ondu',
 ];
 
 const stored = (key, fallback) => { try { return JSON.parse(localStorage.getItem(key)) ?? fallback; } catch { return fallback; } };
@@ -89,11 +90,14 @@ async function speak(text, lang, english = text) {
   if (state.settings.mute) return;
   playing?.pause();
   window.speechSynthesis?.cancel();
-  if (state.sarvam) {
+  if (state.sarvam && Date.now() > (state.sarvamDownUntil || 0)) {
     try {
       const { audio } = await post('/api/tts', { text, language: `${lang}-IN` });
       if (audio) { playing = new Audio(`data:audio/wav;base64,${audio}`); await playing.play(); return; }
-    } catch { /* fall through to the browser voice */ }
+    } catch (error) {
+      // A refused autoplay is not a Sarvam failure; anything else rests Sarvam so the next readback is instant.
+      if (error?.name !== 'NotAllowedError') state.sarvamDownUntil = Date.now() + SARVAM_REST_MS;
+    }
   }
   if (!window.speechSynthesis) return;
   const voice = speechSynthesis.getVoices().find((v) => v.lang.toLowerCase().startsWith(lang));
@@ -105,9 +109,12 @@ async function speak(text, lang, english = text) {
 
 /* ---------- listening ---------- */
 
+const SARVAM_REST_MS = 120000; // after a Sarvam failure, give it two minutes before trying again
+
 function engine() {
   const wanted = state.settings.engine;
-  if (wanted === 'sarvam' || wanted === 'auto') { if (state.sarvam && navigator.mediaDevices) return 'sarvam'; }
+  const sarvamUp = state.sarvam && navigator.mediaDevices && Date.now() > (state.sarvamDownUntil || 0);
+  if (wanted === 'sarvam' || wanted === 'auto') { if (sarvamUp) return 'sarvam'; }
   if (wanted === 'flow') return 'flow';
   return Recognition ? 'browser' : 'flow';
 }
@@ -142,6 +149,35 @@ function listen() {
 
   const waitInBox = (message) => { if (message) note.textContent = message; clearTimeout(silence); silence = setTimeout(() => finish(box.value), DICTATION_MS); };
 
+  const startBrowser = () => {
+    const recognition = new Recognition();
+    recognition.lang = state.settings.listenLang;
+    recognition.interimResults = true;
+    let heard = '';
+    abort.signal.addEventListener('abort', () => recognition.abort());
+    recognition.onresult = (event) => {
+      clearTimeout(silence);
+      heard = [...event.results].map((result) => result[0].transcript).join(' ');
+      box.value = heard;
+    };
+    recognition.onerror = (event) => { if (!finished && !['aborted', 'no-speech'].includes(event.error)) waitInBox(`Voice unavailable (${event.error}). Type or dictate here.`); };
+    recognition.onend = () => { if (heard && !abort.signal.aborted) finish(heard, state.settings.listenLang.slice(0, 2)); };
+    silence = setTimeout(() => finish(heard), SILENCE_MS);
+    try { recognition.start(); } catch { waitInBox('Voice unavailable. Type or dictate here.'); }
+  };
+
+  // Sarvam, then browser speech, then the text box, then the keypad: ticketing never stops on one failure.
+  const sarvamFailed = (error) => {
+    if (finished || abort.signal.aborted) return;
+    if (error?.name === 'NotAllowedError') return waitInBox(t('micBlocked'));
+    state.sarvamDownUntil = Date.now() + SARVAM_REST_MS;
+    drawPanel();
+    if (!Recognition) return waitInBox(`Voice unavailable (${error.message}). Type or dictate here.`);
+    note.textContent = t('fallback');
+    meter.hidden = true;
+    startBrowser();
+  };
+
   if (mode === 'sarvam') {
     recordRequest({
       silenceMs: SILENCE_MS, signal: abort.signal,
@@ -157,22 +193,9 @@ function listen() {
       const headers = { 'content-type': 'audio/wav', 'x-keyterms': encodeURIComponent(JSON.stringify(keytermsAhead(state.data, state.progress))) };
       const { transcript, language } = await api('/api/stt', { method: 'POST', headers, body: audio });
       finish(transcript, language);
-    }).catch((error) => { if (!finished && !abort.signal.aborted) waitInBox(`Voice unavailable (${error.message}). Type or dictate here.`); });
+    }).catch(sarvamFailed);
   } else if (mode === 'browser') {
-    const recognition = new Recognition();
-    recognition.lang = state.settings.listenLang;
-    recognition.interimResults = true;
-    let heard = '';
-    abort.signal.addEventListener('abort', () => recognition.abort());
-    recognition.onresult = (event) => {
-      clearTimeout(silence);
-      heard = [...event.results].map((result) => result[0].transcript).join(' ');
-      box.value = heard;
-    };
-    recognition.onerror = (event) => { if (!finished && !['aborted', 'no-speech'].includes(event.error)) waitInBox(`Voice unavailable (${event.error}). Type or dictate here.`); };
-    recognition.onend = () => { if (heard && !abort.signal.aborted) finish(heard, state.settings.listenLang.slice(0, 2)); };
-    silence = setTimeout(() => finish(heard), SILENCE_MS);
-    try { recognition.start(); } catch { waitInBox('Voice unavailable. Type or dictate here.'); }
+    startBrowser();
   } else {
     waitInBox();
   }
@@ -191,6 +214,10 @@ async function handle(transcript, heardLanguage) {
   const lang = result.language;
 
   if (result.status === 'empty') return heardNothing();
+  if (result.status === 'cancel') return home();
+  if (result.status === 'fare') { state.fails = 0; return fareAnswer({ ...result, transcript }); }
+  if (result.status === 'pass_sale') { state.fails = 0; return passSale({ ...result, transcript }); }
+  if (result.status === 'pass_check') { state.fails = 0; return passCheck({ ...result, transcript }); }
   if (result.status === 'ok') { state.fails = 0; return confirm({ ...result, transcript }); }
   if (result.status === 'choose') { state.fails = 0; return choose({ ...result, transcript }); }
   if (result.status === 'passed' || result.status === 'off_route') {
@@ -278,7 +305,7 @@ function confirm(order, { silent = false } = {}) {
     const name = type === 'adult' ? t(scheme ? 'man' : 'adult') : t({ ladies_free: 'woman', child: 'half', senior: 'senior' }[type]);
     const waiting = type === 'ladies_free' && counts.ladies_free && !womenTapped;
     const step = (by) => () => {
-      counts[type] = Math.min(20, Math.max(0, counts[type] + by));
+      counts[type] = Math.min(50, Math.max(0, counts[type] + by));
       bumped = type;
       if (type === 'ladies_free') womenTapped = by > 0 || !counts.ladies_free || womenTapped;
       draw();
@@ -305,6 +332,7 @@ function confirm(order, { silent = false } = {}) {
       h('div', { class: 'big', id: 'stop-name' }, nameFor(stop)),
       h('div', { class: 'small' }, [lang !== state.settings.screenLang && stopName(stop, lang), order.via && `${t('near')}: ${order.via}`].filter(Boolean).join(' · ')),
       order.corrected && h('p', { class: 'note' }, t('changed')),
+      order.bigGroup && h('p', { class: 'note' }, t('bigGroup')),
       h('div', { class: 'kpis' }, TYPES.filter((type) => type !== 'ladies_free' || scheme).map(card)),
       h('div', { class: 'line' }, h('span', { class: 'mid' }, t('total')), h('span', { class: 'total' }, totalNumber, h('span', { class: 'sr' }, `₹${fare.total}`))),
       !womenTapped && h('p', { class: 'note' }, t('confirmWomen')),
@@ -318,6 +346,66 @@ function confirm(order, { silent = false } = {}) {
     bumped = null;
   };
   draw();
+}
+
+const heardLine = (order) => order.transcript && h('p', { class: 'small' }, `${t('heard')} (${LANGUAGE_NAMES[order.language]}): “${order.transcript}”`);
+
+// "How much to Silk Board?" gets an answer, not a ticket. The conductor can still issue one.
+function fareAnswer(order) {
+  const stop = stopById(order.stopId);
+  drawStrip(stop.id);
+  const lang = order.language;
+  const each = Object.fromEntries(fareFor(state.data, boarding(), stop, TYPES.map((type) => ({ type, count: 1 }))).lines.map((line) => [line.type, line.each]));
+  speak(ask(lang).fare(stopName(stop, lang), each.adult), lang, ask('en').fare(stop.name.en, each.adult));
+  show(
+    heardLine(order),
+    h('div', { class: 'small' }, t('fareTitle')),
+    h('div', { class: 'big' }, nameFor(stop)),
+    h('div', { class: 'line' }, h('span', { class: 'mid' }, t('perTicket')), h('span', { class: 'total' }, `₹${each.adult}`)),
+    h('div', { class: 'card small' }, `${t('half')} ₹${each.child} · ${t('senior')} ₹${each.senior}`),
+    h('div', { class: 'grow' }),
+    h('div', { class: 'row' }, button(t('cancel'), home), button(t('issueTicket'), () => confirm({ ...order, status: 'ok' }, { silent: true }), 'go')),
+  );
+}
+
+const endOfValidity = (days) => { const end = new Date(); end.setDate(end.getDate() + days - 1); end.setHours(23, 59, 0, 0); return end; };
+
+function passSale(order) {
+  const lang = order.language;
+  const pass = state.data.passes[order.passType];
+  const total = pass.price * order.count;
+  const validTill = endOfValidity(pass.days);
+  const said = (inLang) => `${order.count > 1 ? `${order.count} × ` : ''}${passName(inLang, order.passType)}, ${total} ${say(inLang).rupees}`;
+  speak(said(lang), lang, said('en'));
+  const passOrder = { ...order, pass: { type: order.passType, count: order.count, validTill: validTill.toISOString() } };
+  show(
+    heardLine(order),
+    h('div', { class: 'big' }, `${order.count > 1 ? `${order.count} × ` : ''}${passName(state.settings.screenLang, order.passType)}`),
+    h('div', { class: 'small' }, `${t('validTill')} ${validTill.toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}`),
+    h('div', { class: 'line' }, h('span', { class: 'mid' }, t('total')), h('span', { class: 'total' }, `₹${total}`)),
+    h('div', { class: 'row' }, Object.keys(state.data.passes).map((type) => h('button', { class: `chip${type === order.passType ? ' on' : ''}`, type: 'button', onclick: () => passSale({ ...order, passType: type }) }, passName(state.settings.screenLang, type)))),
+    h('div', { class: 'grow' }),
+    h('div', { class: 'row' }, button(t('cancel'), home), button(t('correct'), () => pay(passOrder, { total }), 'go')),
+  );
+}
+
+// "Pass ide": nothing to sell, the conductor looks at the pass.
+function passCheck(order) {
+  const lang = order.language;
+  speak(ask(lang).showPass, lang, ask('en').showPass);
+  const record = () => {
+    state.trip = [...state.trip, { number: `${state.data.route.id}-P${String(state.trip.length + 1).padStart(4, '0')}`, kind: 'check', from: boarding().id, total: 0, paidBy: 'pass', byVoice: Boolean(order.transcript), time: new Date().toISOString() }];
+    store('bolo.trip', state.trip);
+    home();
+  };
+  show(
+    heardLine(order),
+    h('div', { class: 'big' }, t('passHolder')),
+    h('p', { class: 'note' }, t('checkPassNote')),
+    h('div', { class: 'grow' }),
+    button(t('passValid'), record, 'go'),
+    h('div', { class: 'row' }, button(t('passInvalid'), () => keypad([{ type: 'adult', count: 1 }], lang)), button(t('cancel'), home)),
+  );
 }
 
 function choose(order) {
@@ -381,7 +469,10 @@ function pay(order, fare) {
 
 function issue(order, fare, paidBy) {
   const number = `${state.data.route.id}-${String(state.trip.length + 1).padStart(4, '0')}`;
-  const ticket = { number, from: boarding().id, to: order.stopId, lines: fare.lines, total: fare.total, paidBy, byVoice: Boolean(order.transcript), time: new Date().toISOString() };
+  const pass = order.pass;
+  const ticket = pass
+    ? { number, kind: 'pass', passType: pass.type, count: pass.count, validTill: pass.validTill, from: boarding().id, total: fare.total, paidBy, byVoice: Boolean(order.transcript), time: new Date().toISOString() }
+    : { number, from: boarding().id, to: order.stopId, lines: fare.lines, total: fare.total, paidBy, byVoice: Boolean(order.transcript), time: new Date().toISOString() };
   state.trip = [...state.trip, ticket];
   store('bolo.trip', state.trip);
   const done = button(t('done'), home, 'go');
@@ -391,8 +482,10 @@ function issue(order, fare, paidBy) {
     h('div', { class: 'slot', 'aria-hidden': 'true' }),
     h('div', { class: 'paper print' }, h('div', { class: 'ticket' },
       h('strong', {}, `Bus ${state.data.route.id} · ${number.slice(-4)}`), h('br'),
-      `${nameFor(stopById(ticket.from))} → ${nameFor(stopById(ticket.to))}`, h('br'),
-      ticket.lines.map((line) => [`${line.count} ${typeName(state.settings.screenLang, line.type)}  ₹${line.amount}`, h('br')]),
+      pass
+        ? [`${ticket.count} × ${passName(state.settings.screenLang, ticket.passType)}`, h('br'), `${t('validTill')} ${new Date(ticket.validTill).toLocaleString('en-IN')}`, h('br')]
+        : [`${nameFor(stopById(ticket.from))} → ${nameFor(stopById(ticket.to))}`, h('br'),
+          ticket.lines.map((line) => [`${line.count} ${typeName(state.settings.screenLang, line.type)}  ₹${line.amount}`, h('br')])],
       h('strong', {}, `${t('total')} ₹${ticket.total} (${paidBy})`), h('br'), new Date(ticket.time).toLocaleString('en-IN'))),
     h('p', { class: 'small center' }, 'Demo ticket. No real fare was charged.'),
     h('div', { class: 'grow' }), done);
@@ -410,7 +503,10 @@ function tripLog() {
       Object.entries(sums).map(([paidBy, total]) => h('div', { class: 'line' }, paidBy, h('strong', {}, `₹${total}`))),
       h('div', { class: 'line' }, 'By voice', h('strong', {}, `${voice} / ${state.trip.length}`)),
       h('div', { class: 'line' }, 'Unclear requests logged', h('strong', {}, String(state.misheard.length)))),
-    [...state.trip].reverse().map((ticket) => h('div', { class: 'card small' }, `${ticket.number.slice(-4)} · ${nameFor(stopById(ticket.from))} → ${nameFor(stopById(ticket.to))} · ₹${ticket.total} ${ticket.paidBy}`)),
+    [...state.trip].reverse().map((ticket) => h('div', { class: 'card small' }, `${ticket.number.slice(-4)} · ${
+      ticket.kind === 'check' ? t('passChecked')
+        : ticket.kind === 'pass' ? `${ticket.count} × ${passName(state.settings.screenLang, ticket.passType)} · ₹${ticket.total} ${ticket.paidBy}`
+          : `${nameFor(stopById(ticket.from))} → ${nameFor(stopById(ticket.to))} · ₹${ticket.total} ${ticket.paidBy}`}`)),
     h('div', { class: 'grow' }),
     h('div', { class: 'row' }, button('New trip', () => { state.trip = []; state.misheard = []; store('bolo.trip', []); store('bolo.misheard', []); tripLog(); }), button(t('done'), home, 'go')),
   );
@@ -457,7 +553,8 @@ function drawPanel() {
   };
   describe();
   drawStrip();
-  const using = { sarvam: 'Sarvam speech with near-field gate', browser: 'browser speech recognition', flow: 'text box (Wispr Flow dictation or typing)' }[engine()];
+  const resting = state.sarvam && Date.now() <= (state.sarvamDownUntil || 0);
+  const using = { sarvam: 'Sarvam speech with near-field gate', browser: resting ? 'browser speech (Sarvam unavailable, retrying in 2 minutes)' : 'browser speech recognition', flow: 'text box (Wispr Flow dictation or typing)' }[engine()];
   document.getElementById('engine').textContent = { sarvam: 'Sarvam voice live', browser: 'Browser speech live', flow: 'Text box mode' }[engine()];
   panel.replaceChildren(
     h('section', {}, h('h2', {}, 'Move the bus (GPS simulator)'), slider, where,
