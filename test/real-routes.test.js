@@ -93,3 +93,17 @@ test('a stop the bus has passed sends the passenger to the next one', () => {
   assert.equal(r.status, 'passed');
   assert.equal(r.suggestion, routes['KBS-3E'].stops[9].id);
 });
+
+test('the area on the destination board means the last stop; earlier stops there keep their own names', () => {
+  const route = routes['KBS-3E'];
+  const last = route.stops.at(-1).id;
+  for (const said of ['Electronic City', 'Electronic City ondu ticket', 'E City ge eradu', 'ecity']) {
+    const r = pick(route, said);
+    assert.equal(r.status, 'ok', said);
+    assert.equal(r.stopId, last, said);
+  }
+  assert.equal(pick(route, 'PESCE College').stopId, 'pesce_college_electronic_city');
+  assert.equal(pick(route, 'illa, PESCE College').stopId, 'pesce_college_electronic_city');
+  // "e city" inside the full name "BHEL E City" is that stop, not the terminus.
+  assert.equal(pick(route, 'BHEL E City ondu').stopId, 'bhel_e_city');
+});

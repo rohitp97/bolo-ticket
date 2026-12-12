@@ -238,7 +238,10 @@ function interpret(transcript, data, progress, heardLanguage, trace) {
 
   if (!strongest) return { ...base, status: 'no_match', options: [] };
 
-  const choices = options(spoken.places);
+  // A name heard inside a longer name that matched in full is part of it, not a rival:
+  // "e city" in "BHEL E City" is not the Electronic City terminus.
+  const inside = (p, q) => q !== p && q.kind !== 'offRoute' && q.text >= CONFIDENT && q.start <= p.start && q.end >= p.end && q.end - q.start > p.end - p.start;
+  const choices = options(spoken.places.filter((p) => !spoken.places.some((q) => inside(p, q))));
   const best = choices[0];
   // Somewhere this bus goes beats somewhere it doesn't: "Forum mall" on the Whitefield route is the Whitefield Forum.
   // A merely similar-sounding stop ("Bommanahalli" for "Marathahalli") is not enough.

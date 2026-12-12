@@ -55,6 +55,7 @@ SUFFIXES = (" hospital", " metro station", " railway station", " bus stand", " b
 CATEGORIES = {"hospital": ("hospital",), "college": ("college",), "temple": ("devasthana", "temple", "mandir"), "station": ("metro station", "railway station"), "mall": (" mall",)}
 
 NOT_A_PLACE = {"orr"}  # "(ORR)" marks the Outer Ring Road, which runs past many stops
+SPOKEN_SHORT = {"electronic city": ["e city", "ecity"]}  # what Bengaluru calls it out loud
 
 def alike(old, new):
     """Do two places share a name, judged on their spoken names rather than distance alone?"""
@@ -131,6 +132,22 @@ for rid, r in routes.items():
             for s in ss:
                 if s not in exact[:1]:
                     s["aliases"].remove(a)
+
+    # The area on the bus's destination board ("Electronic City" in "Electronic City Wipro Main Gate") means the
+    # last stop, even when an earlier stop ("PESCE College Electronic City") shares the area's name.
+    end = out_stops[-1]
+    words = clean(re.sub(r"\([^)]*\)", " ", end["name"]["en"])).split()
+    for n in range(len(words) - 1, 1, -1):
+        area = " ".join(words[:n])
+        shared = any(re.search(rf"\b{area}\b", clean(s["name"]["en"])) for s in out_stops[:-1])
+        if shared and not any(area in s["aliases"] for s in out_stops[:-1]):
+            end["aliases"] = list(dict.fromkeys(end["aliases"] + [area] + SPOKEN_SHORT.get(area, [])))
+            # An earlier stop named "<place> <area>" is also called by the place alone: "PESCE College".
+            for s in out_stops[:-1]:
+                own = clean(re.sub(r"\([^)]*\)", " ", s["name"]["en"]))
+                if own.endswith(" " + area) and len(own) - len(area) > 5:
+                    s["aliases"] = list(dict.fromkeys(s["aliases"] + [own[: -len(area) - 1]]))
+            break
 
     # A place that a stop already names (old "Bommanahalli" beside "Bommanahalli Hosur Road") would only tie with it.
     names_a_stop = lambda place: max(alike(place["aliases"], s["aliases"]) for s in out_stops) >= 0.9
