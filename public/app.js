@@ -23,8 +23,8 @@ const stored = (key, fallback) => { try { return JSON.parse(localStorage.getItem
 const store = (key, value) => { try { localStorage.setItem(key, JSON.stringify(value)); } catch { /* private mode */ } };
 
 const state = {
-  data: null, sarvam: false, progress: 0, gps: null,
-  settings: { screenLang: 'en', listenLang: 'hi-IN', engine: 'auto', mute: false, ...stored('bolo.settings', {}) },
+  data: null, routes: [], sarvam: false, progress: 0, gps: null,
+  settings: { screenLang: 'en', listenLang: 'hi-IN', engine: 'auto', mute: false, route: null, ...stored('bolo.settings', {}) },
   trip: stored('bolo.trip', []), misheard: stored('bolo.misheard', []),
   order: null, fails: 0, stopListening: null,
 };
@@ -559,8 +559,11 @@ function drawPanel() {
   panel.replaceChildren(
     h('section', {}, h('h2', {}, 'Move the bus (GPS simulator)'), slider, where,
       h('button', { class: 'chip', type: 'button', onclick: toggleGps }, state.gps === null ? 'Use this device’s GPS' : 'Stop using device GPS')),
+    state.routes.length > 1 && h('section', {}, h('h2', {}, 'Bus route (real BMTC data)'),
+      h('label', {}, 'Route', h('select', { onchange: (event) => switchRoute(event.target.value) },
+        state.routes.map((r) => h('option', { value: r.file, selected: r.file === state.settings.route }, `${r.id} · ${r.name} · ${r.kind}`))))),
     h('section', {}, h('h2', {}, 'No microphone? Tap what a passenger might say'),
-      h('div', { class: 'chips' }, SAMPLES.map((text) => h('button', { class: 'chip', type: 'button', onclick: () => handle(text) }, text)))),
+      h('div', { class: 'chips' }, [...routeSamples(), ...SAMPLES].map((text) => h('button', { class: 'chip', type: 'button', onclick: () => handle(text) }, text)))),
     h('section', {}, h('h2', {}, t('settings')),
       h('p', { class: 'small' }, `Listening with: ${using}.`),
       !state.sarvam && h('p', { class: 'note' }, 'Sarvam key not set. Browser speech and the text box still work.'),
@@ -589,10 +592,41 @@ function toggleGps() {
   drawPanel();
 }
 
-async function start() {
-  state.data = await api('data/route.json');
-  state.sarvam = (await api('/api/config').catch(() => ({}))).sarvam === true;
+// Phrases built from the route on screen, so the sample chips always name real stops ahead.
+function routeSamples() {
+  const ahead = stopsAhead();
+  if (ahead.length < 3) return [];
+  const say = (stop) => [...stop.aliases].filter((a) => a.length >= 4).sort((a, b) => a.length - b.length)[0] ?? stop.name.en;
+  const title = (text) => text.replace(/\b\w/g, (c) => c.toUpperCase());
+  const mid = ahead[Math.floor(ahead.length / 2)];
+  const far = ahead[ahead.length - 1];
+  const near = ahead[Math.min(2, ahead.length - 1)];
+  return [`${title(say(mid))} ge eradu ticket`, `${title(say(far))}, do adult ek bachcha`, `${title(say(near))} ondu ladies ticket`];
+}
+
+async function loadRoute(file) {
+  state.data = file ? await api(`data/routes/${file}`) : await api('data/route.json');
+  state.progress = 0;
+  state.order = null;
   document.getElementById('route').textContent = `Bus ${state.data.route.id}`;
+  if (strip) { strip.remove(); strip = null; }
+}
+
+async function switchRoute(file) {
+  stopGps();
+  state.settings.route = file;
+  store('bolo.settings', state.settings);
+  await loadRoute(file);
+  drawPanel();
+  home();
+}
+
+async function start() {
+  state.routes = await api('data/routes/index.json').catch(() => []);
+  const saved = state.routes.find((r) => r.file === state.settings.route);
+  state.settings.route = (saved ?? state.routes[0])?.file ?? null;
+  await loadRoute(state.settings.route);
+  state.sarvam = (await api('/api/config').catch(() => ({}))).sarvam === true;
   const clock = document.getElementById('clock');
   const tick = () => { const now = new Date(); clock.dateTime = now.toISOString(); clock.textContent = now.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', hour12: false }); };
   tick();

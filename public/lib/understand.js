@@ -11,6 +11,8 @@ const WORTH_SUGGESTING_M = 3000; // an off-route place further than this gets no
 const CASE_ENDING = /(ige|ikke|kke|akke|ge|ku|ki)$/; // "Madiwalakke", "Majesticge": "to" glued onto the name
 const PARTIAL = 0.7; // "silk" for "Silk Board": offered to the conductor, never issued on its own
 const MAX_GROUP = 50;
+// Words in many stop names that say nothing about which stop is meant.
+const GENERIC = new Set(['circle', 'junction', 'layout', 'cross', 'nagar', 'nagara', 'bridge', 'signal', 'colony', 'station', 'hospital', 'college', 'metro', 'stand', 'office', 'apartment', 'appartment', 'parking', 'temple', 'church', 'school', 'market', 'flyover', 'police', 'division']);
 export const BIG_GROUP = 10; // above this the conductor is asked to check the count
 
 function gazetteer(data) {
@@ -38,9 +40,12 @@ function findPlaces(tokens, data) {
       for (const entry of entries) {
         const target = entry.alias.replace(/ /g, '');
         let text = Math.max(...forms.map((form) => similarity(form, target)));
-        // One word that is the start of a longer name ("silk", "electronic") is a partial hit.
-        const firstWord = entry.alias.split(' ')[0];
-        if (size === 1 && entry.alias.includes(' ') && firstWord.length >= 4 && similarity(phrase, firstWord) >= 0.9) text = Math.max(text, PARTIAL);
+        // One distinctive word of a longer name ("silk", "koramangala" in "Water Tank Koramangala") is a partial hit.
+        if (size === 1 && entry.alias.includes(' ')) {
+          const words = entry.alias.split(' ');
+          const partial = words.some((word, i) => (i === 0 ? word.length >= 4 : word.length >= 6 && !GENERIC.has(word)) && similarity(phrase, word) >= 0.85);
+          if (partial) text = Math.max(text, PARTIAL);
+        }
         // Short names collide easily, so they need a near-exact hit.
         if (target.length <= 4 && text < 1) continue;
         if (text < PLACE_FLOOR) continue;
@@ -68,6 +73,8 @@ function scorePlace(match, data, boarded) {
   }
   const overall = nearestStop(data.stops, match.place);
   const upcoming = ahead.length ? nearestStop(ahead, match.place) : null;
+  // A landmark nowhere near this route is somewhere the bus does not go, not somewhere it has passed.
+  if (match.kind === 'landmark' && overall.distance > FAR_M) match = { ...match, kind: 'offRoute' };
   if (match.kind === 'offRoute') return { ...match, stop: upcoming?.stop, isAhead: false, confidence: 0, distance: upcoming?.distance, via: match.place.name };
   const isAhead = Boolean(upcoming) && upcoming.distance < FAR_M && data.stops.indexOf(overall.stop) > boarded;
   return {
@@ -212,6 +219,9 @@ export function understand(transcript, data, progress, heardLanguage) {
 
   const choices = options(spoken.places);
   const best = choices[0];
+  // Somewhere this bus goes beats somewhere it doesn't: "Forum mall" on the Whitefield route is the Whitefield Forum.
+  // A merely similar-sounding stop ("Bommanahalli" for "Marathahalli") is not enough.
+  if (strongest.kind === 'offRoute' && best && best.confidence >= PARTIAL) return { ...base, status: 'choose', options: choices.slice(0, 3) };
   if (strongest.text >= CONFIDENT && !strongest.isAhead && (!best || best.confidence < strongest.text)) {
     const place = strongest.kind === 'stop' ? strongest.place.name.en : strongest.place.name;
     const status = strongest.kind === 'offRoute' ? 'off_route' : 'passed';

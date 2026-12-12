@@ -1,0 +1,95 @@
+// Real BMTC routes from the community GTFS feed (tools/gtfs_extract.py builds public/data/routes).
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { understand } from '../public/lib/understand.js';
+import { fareFor } from '../public/lib/route.js';
+
+const load = (file) => JSON.parse(readFileSync(new URL(`../public/data/routes/${file}`, import.meta.url)));
+const index = load('index.json');
+const routes = Object.fromEntries(index.map((r) => [r.id, load(r.file)]));
+const stop = (data, id) => data.stops.find((s) => s.id === id);
+const pick = (data, said, progress = 0) => understand(said, data, progress);
+
+test('every listed route loads with stops, Kannada names and a full fare table', () => {
+  assert.deepEqual(index.map((r) => r.id), ['KBS-3E', '500-D', 'V-500D', 'KBS-1K']);
+  for (const [id, data] of Object.entries(routes)) {
+    assert.ok(data.stops.length >= 30, id);
+    const kannada = data.stops.filter((s) => s.name.kn).length;
+    assert.ok(kannada >= data.stops.length - 2, `${id}: ${kannada} Kannada names`);
+    const n = data.stops.length;
+    let missing = 0;
+    for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) if (data.fare.table[i][j] == null) missing++;
+    assert.equal(missing, 0, `${id} fare pairs missing`);
+  }
+});
+
+test('fares are BMTC’s, from the table, with concessions on top', () => {
+  const kbs = routes['KBS-3E'];
+  const from = kbs.stops[0];
+  assert.equal(fareFor(kbs, from, stop(kbs, 'corporation'), [{ type: 'adult', count: 1 }]).total, 18);
+  assert.equal(fareFor(kbs, from, stop(kbs, 'madivala'), [{ type: 'adult', count: 1 }]).total, 35);
+  assert.equal(fareFor(kbs, from, stop(kbs, 'kudlu_gate'), [{ type: 'adult', count: 2 }, { type: 'child', count: 1 }]).total, 38 * 2 + 19);
+});
+
+test('the Vajra AC bus costs more and has no free travel for women', () => {
+  const ordinary = routes['500-D'];
+  const vajra = routes['V-500D'];
+  const end = (data) => data.fare.table[0][data.stops.length - 1];
+  assert.ok(end(vajra) > end(ordinary), `${end(vajra)} vs ${end(ordinary)}`);
+  assert.equal(vajra.fare.womenFree, null);
+  assert.equal(ordinary.fare.womenFree, 'Shakti');
+});
+
+const phrases = [
+  ['KBS-3E', 'Madiwala ondu senior citizen, ondu child', 'madivala'],
+  ['KBS-3E', 'ಮಡಿವಾಳ ಎರಡು ಟಿಕೆಟ್', 'madivala'],
+  ['KBS-3E', 'Kudlu Gate ondu ladies ticket', 'kudlu_gate'],
+  ['KBS-3E', 'NIMHANS ek ticket', 'nimhans_hospital'],
+  ['KBS-3E', 'Dairy Circle', 'bengaluru_dairy_circle'],
+  ['KBS-3E', 'Bommanahalli', 'bommanahalli_hosur_road'],
+  ['KBS-3E', 'Shanthinagar', 'shanthinagara_bus_stand'],
+  ['KBS-3E', 'Koramangala', 'water_tank_koramangala'],
+  ['KBS-3E', 'Infosys ondu ticket', 'infosys_parking_lot'],
+  ['KBS-3E', 'Electronic City, do adult ek bachcha', 'electronic_city_wipro_main_gate'],
+  ['500-D', 'Silk Board ge eradu ticket', 'central_silk_board'],
+  ['500-D', 'KR Puram', 'kr_pura_railway_station'],
+  ['500-D', 'Marathahalli', 'kalamandira_marathahalli_bridge'],
+  ['500-D', 'Bellandur', 'bellanduru_city_light_appartment'],
+  ['500-D', 'Intel', 'eco_space'],
+  ['KBS-1K', 'Whitefield', 'white_field_post_office'],
+  ['KBS-1K', 'Domlur', 'domlur'],
+  ['KBS-1K', 'Majestic ge ondu ticket', 'majestic'],
+];
+
+for (const [route, said, stopId] of phrases) {
+  test(`${route}: "${said}"`, () => {
+    const r = pick(routes[route], said);
+    assert.equal(r.status, 'ok', JSON.stringify(r));
+    assert.equal(r.stopId, stopId);
+  });
+}
+
+test('Silk Board is not a KBS-3E stop, so it maps to the stop beside the junction', () => {
+  const r = pick(routes['KBS-3E'], 'Silk Board ge eradu ticket');
+  assert.equal(r.stopId, 'madivala');
+  assert.equal(r.via, 'Central Silk Board');
+});
+
+test('places a route does not serve are refused there but served on the right route', () => {
+  assert.equal(pick(routes['KBS-3E'], 'Marathahalli').status, 'off_route');
+  assert.equal(pick(routes['500-D'], 'Christ University').status, 'off_route');
+  assert.equal(pick(routes['500-D'], 'Electronic City').status, 'off_route');
+});
+
+test('a name the route shares with an off-route landmark offers the route’s stop', () => {
+  const r = pick(routes['KBS-1K'], 'Forum mall');
+  assert.equal(r.status, 'choose');
+  assert.equal(r.options[0].stopId, 'forum_mall_white_field');
+});
+
+test('a stop the bus has passed sends the passenger to the next one', () => {
+  const r = pick(routes['KBS-3E'], 'Corporation', 8);
+  assert.equal(r.status, 'passed');
+  assert.equal(r.suggestion, routes['KBS-3E'].stops[9].id);
+});

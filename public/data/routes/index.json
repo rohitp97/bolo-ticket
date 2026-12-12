@@ -1,0 +1,30 @@
+[
+ {
+  "id": "KBS-3E",
+  "file": "kbs-3e.json",
+  "name": "Majestic - Electronic City Wipro Main Gate",
+  "kind": "Ordinary",
+  "stops": 36
+ },
+ {
+  "id": "500-D",
+  "file": "500-d.json",
+  "name": "Hebbala - Central Silk Board",
+  "kind": "Ordinary",
+  "stops": 36
+ },
+ {
+  "id": "V-500D",
+  "file": "v-500d.json",
+  "name": "Hebbala - Central Silk Board",
+  "kind": "Vajra (AC)",
+  "stops": 35
+ },
+ {
+  "id": "KBS-1K",
+  "file": "kbs-1k.json",
+  "name": "Kadugodi Bus Stand - Majestic",
+  "kind": "Ordinary",
+  "stops": 34
+ }
+]

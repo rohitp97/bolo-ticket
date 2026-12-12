@@ -45,9 +45,21 @@ export function nearestStop(stops, point) {
   return best;
 }
 
+// Real routes carry BMTC's fare for every boarding/drop pair; the hand-made demo route uses fare stages.
+function adultFare(data, from, to) {
+  const table = data.fare.table;
+  if (!table) return Math.max(data.fare.minimum, Math.max(0, to.stage - from.stage) * data.fare.perStage);
+  const i = data.stops.indexOf(from);
+  const j = data.stops.indexOf(to);
+  if (table[i]?.[j] != null) return table[i][j];
+  // A pair the feed lacks costs what the nearest known shorter trip from the same stop costs.
+  for (let k = j - 1; k > i; k--) if (table[i][k] != null) return table[i][k];
+  return data.fare.minimum;
+}
+
 export function fareFor(data, from, to, passengers) {
-  const stages = Math.max(0, to.stage - from.stage);
-  const adult = Math.max(data.fare.minimum, stages * data.fare.perStage);
+  const stages = Math.max(0, data.stops.indexOf(to) - data.stops.indexOf(from));
+  const adult = adultFare(data, from, to);
   const lines = passengers.map(({ type, count }) => {
     const each = Math.ceil(adult * data.fare.multiplier[type]);
     return { type, count, each, amount: each * count };
