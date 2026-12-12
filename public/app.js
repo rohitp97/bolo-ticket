@@ -2,6 +2,7 @@ import { understand, keytermsAhead } from './lib/understand.js';
 import { boardingIndex, fareFor, progressFromGps } from './lib/route.js';
 import { label, typeName, say, stopName, readback, passName, ask, LANGUAGE_NAMES } from './lib/i18n.js';
 import { recordRequest } from './lib/audio.js';
+import { reply } from './lib/reply.js';
 
 const TYPES = ['adult', 'child', 'senior', 'ladies_free'];
 const CONCESSIONS = new Set(['child', 'senior', 'ladies_free']);
@@ -119,7 +120,8 @@ function engine() {
   return Recognition ? 'browser' : 'flow';
 }
 
-function listen() {
+// By default the words are a ticket request; the confirm and pay screens pass their own reader for short answers.
+function listen({ onText = handle, back = home, keyterms = null } = {}) {
   state.stopListening?.();
   const mode = engine();
   const abort = new AbortController();
@@ -134,7 +136,13 @@ function listen() {
   const stop = () => { finished = true; clearTimeout(settle); clearTimeout(silence); abort.abort(); state.stopListening = null; };
   // What the "How it decided" panel reports about hearing: which engine, how long, what went wrong.
   const meta = { engine: mode, sttMs: null, events: [] };
-  const finish = (text, heardLanguage) => { if (finished) return; stop(); text.trim() ? handle(text, heardLanguage, meta) : heardNothing(); };
+  const finish = (text, heardLanguage) => {
+    if (finished) return;
+    stop();
+    if (text.trim()) onText(text, heardLanguage, meta);
+    else if (onText === handle) heardNothing();
+    else back();
+  };
   state.stopListening = stop;
 
   // Wispr Flow, or a keyboard, types straight into the box.
@@ -147,7 +155,7 @@ function listen() {
   box.addEventListener('keydown', (event) => { if (event.key === 'Enter') { event.preventDefault(); finish(box.value); } });
 
   show(wave, h('p', { class: 'mid center' }, h('span', { class: 'rec', 'aria-hidden': 'true' }), t('listening')), note, box, meter, h('div', { class: 'grow' }),
-    h('div', { class: 'row' }, button(t('cancel'), () => { stop(); home(); }), button(t('submit'), () => finish(box.value), 'go')));
+    h('div', { class: 'row' }, button(t('cancel'), () => { stop(); back(); }), button(t('submit'), () => finish(box.value), 'go')));
   box.focus();
 
   const waitInBox = (message) => { if (message) note.textContent = message; clearTimeout(silence); silence = setTimeout(() => finish(box.value), DICTATION_MS); };
@@ -195,7 +203,7 @@ function listen() {
     }).then(async (audio) => {
       if (finished || abort.signal.aborted) return;
       if (!audio) return finish('');
-      const headers = { 'content-type': 'audio/wav', 'x-keyterms': encodeURIComponent(JSON.stringify(keytermsAhead(state.data, state.progress))) };
+      const headers = { 'content-type': 'audio/wav', 'x-keyterms': encodeURIComponent(JSON.stringify(keyterms ?? keytermsAhead(state.data, state.progress))) };
       const began = performance.now();
       const { transcript, language } = await api('/api/stt', { method: 'POST', headers, body: audio });
       meta.sttMs = Math.round(performance.now() - began);
@@ -301,12 +309,12 @@ const ICONS = {
 
 // Free travel for women (Shakti in Karnataka, Mahalakshmi in Telangana) is set per route.
 // It is never issued from speech alone: the conductor taps it, and the app never guesses gender.
-function confirm(order, { silent = false } = {}) {
+function confirm(order, { silent = false, tapped = false } = {}) {
   state.order = order;
   const scheme = state.data.fare.womenFree;
   const counts = Object.fromEntries(TYPES.map((type) => [type, 0]));
   for (const { type, count } of order.passengers) counts[type === 'ladies_free' && !scheme ? 'adult' : type] += count;
-  let womenTapped = !counts.ladies_free;
+  let womenTapped = tapped || !counts.ladies_free;
   const stop = stopById(order.stopId);
   drawStrip(stop.id);
   const lang = order.language || state.settings.screenLang;
@@ -339,6 +347,37 @@ function confirm(order, { silent = false } = {}) {
         : counts[type] > 0 && CONCESSIONS.has(type) && h('span', { class: 'tag' }, t('check')));
   };
 
+  const go = (ticketOrder, fare) => (fare.total ? pay(ticketOrder, fare) : issue(ticketOrder, fare, 'free'));
+
+  // "Haan" / "houdu" / "sari" goes on, "no" asks again, and a stop name is read as a corrected request.
+  // A spoken yes never stands in for the ✓ tap on a free ticket for women.
+  const answer = (text, heardLanguage, meta) => {
+    const ticketOrder = { ...order, passengers: passengers() };
+    const fare = fareFor(state.data, boarding(), stop, ticketOrder.passengers);
+    const back = (note) => { confirm(ticketOrder, { silent: true, tapped: womenTapped }); if (note) noteOnScreen(note); };
+    const said = reply(text);
+    const log = (outcome) => noteReply('Confirm screen', text, meta, said, outcome);
+    if (said.extra.length) {
+      // "Haan, Silk Board" while Silk Board is on screen is still a yes; any other stop is a new request.
+      const asRequest = understand(text, state.data, state.progress, heardLanguage);
+      const same = asRequest.status === 'ok' && asRequest.stopId === stop.id;
+      if (!same && !['empty', 'no_match'].includes(asRequest.status)) { log('Read as a new request.'); return handle(text, heardLanguage, meta); }
+    }
+    if (said.kind === 'yes') {
+      if (!womenTapped) { log('Yes, but the free ticket for women still needs the ✓ tap.'); return back(); }
+      if (!ticketOrder.passengers.length) { log('Yes, but no passengers are counted.'); return back(); }
+      log(fare.total ? 'Yes: moved to payment.' : 'Yes: free ticket printed.');
+      return go(ticketOrder, fare);
+    }
+    if (said.kind === 'no') { log('No: listening for the request again.'); return listen(); }
+    log('Not a yes or no: stayed on this screen.');
+    return back(`${t('heard')}: “${text}”. ${t('notAnswer')}`);
+  };
+  const askByVoice = () => {
+    const ticketOrder = { ...order, passengers: passengers() };
+    listen({ onText: answer, back: () => confirm(ticketOrder, { silent: true, tapped: womenTapped }), keyterms: ['haan', 'houdu', 'sari', 'yes', 'no', 'illa', 'nahi'] });
+  };
+
   const draw = () => {
     const fare = fareFor(state.data, boarding(), stop, passengers());
     noteFare(stop, fare);
@@ -355,8 +394,9 @@ function confirm(order, { silent = false } = {}) {
       h('div', { class: 'line' }, h('span', { class: 'mid' }, t('total')), h('span', { class: 'total' }, totalNumber, h('span', { class: 'sr' }, `₹${fare.total}`))),
       !womenTapped && h('p', { class: 'note' }, t('confirmWomen')),
       h('div', { class: 'grow' }),
+      navigator.onLine && voiceButton(t('sayYes'), askByVoice),
       h('div', { class: 'row' }, button(t('changeStop'), () => pickStop(ticketOrder)),
-        h('button', { class: 'btn go', type: 'button', disabled: !ready, onclick: () => (fare.total ? pay(ticketOrder, fare) : issue(ticketOrder, fare, 'free')) }, t('correct'))),
+        h('button', { class: 'btn go', type: 'button', disabled: !ready, onclick: () => go(ticketOrder, fare) }, t('correct'))),
     );
     if (shownTotal !== null) countUp(totalNumber, shownTotal, fare.total);
     shownTotal = fare.total;
@@ -364,6 +404,17 @@ function confirm(order, { silent = false } = {}) {
     bumped = null;
   };
   draw();
+}
+
+const MIC = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3" fill="currentColor"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>';
+const voiceButton = (text, onclick) => h('button', { class: 'btn voice', type: 'button', onclick }, svg(MIC), text);
+const noteOnScreen = (text) => screen.querySelector('.grow')?.before(h('p', { class: 'note', role: 'status' }, text));
+
+// Spoken answers are added to the open request's "How it decided" record.
+function noteReply(where, text, meta, said, outcome) {
+  if (!state.trace) return;
+  (state.trace.replies ??= []).push({ where, text, engine: meta.engine, sttMs: meta.sttMs, words: said.words, outcome });
+  drawTrace();
 }
 
 const heardLine = (order) => order.transcript && h('p', { class: 'small heard' }, `${t('heard')} (${LANGUAGE_NAMES[order.language]}): “${order.transcript}” `,
@@ -481,13 +532,25 @@ function pickStop(order) {
     button(t('cancel'), home));
 }
 
+// The conductor says how it was paid: "UPI aaytu", "GPay done", "cash", "nagadu".
 function pay(order, fare) {
+  const answer = (text, heardLanguage, meta) => {
+    const said = reply(text);
+    const log = (outcome) => noteReply('Payment screen', text, meta, said, outcome);
+    if (said.kind === 'upi' || said.kind === 'cash') { log(`Paid by ${said.kind === 'upi' ? 'UPI' : 'cash'}: ticket printed.`); return issue(order, fare, said.kind === 'upi' ? 'UPI' : 'cash'); }
+    if (said.kind === 'no') { log('No: the sale was cancelled.'); return home(); }
+    log('Not UPI or cash: stayed on this screen.');
+    pay(order, fare);
+    noteOnScreen(`${t('heard')}: “${text}”. ${t('sayHowPaid')}`);
+  };
+  const voice = navigator.onLine && voiceButton(t('sayPaid'), () => listen({ onText: answer, back: () => pay(order, fare), keyterms: ['UPI', 'cash', 'GPay', 'PhonePe', 'nagadu', 'aaytu'] }));
   show(
     h('p', { class: 'mid center' }, t('pay')),
     svg('<svg class="qr" viewBox="0 0 21 21" aria-hidden="true"><path fill="#10201a" fill-rule="evenodd" d="M0 0h7v7H0zm1 1v5h5V1zm1 1h3v3H2zM14 0h7v7h-7zm1 1v5h5V1zm1 1h3v3h-3zM0 14h7v7H0zm1 1v5h5v-5zm1 1h3v3H2zM9 1h2v3H9zm1 5h3v2h-3zM1 9h3v2H1zm5 0h2v3H6zm4 1h2v2h-2zm4-1h3v1h-3zm5 1h2v3h-2zM9 14h2v2H9zm4-1h2v3h-2zm3 3h3v2h-3zm-6 2h3v3h-3zm9 1h2v2h-2z"/></svg>'),
     h('div', { class: 'total center' }, `₹${fare.total}`),
     h('p', { class: 'note' }, t('notVerified')),
     h('div', { class: 'grow' }),
+    voice,
     button(t('upi'), () => issue(order, fare, 'UPI'), 'go'),
     h('div', { class: 'row' }, button(t('cash'), () => issue(order, fare, 'cash')), button(t('cancel'), home)),
   );
@@ -567,6 +630,7 @@ function drawStrip(destination = state.order?.stopId ?? null) {
 const traceSection = h('details', { class: 'trace', id: 'trace', open: true });
 const ENGINES = { sarvam: 'Sarvam speech-to-text', browser: 'Browser speech recognition', typed: 'Typed or dictated (Wispr Flow)', flow: 'Typed or dictated (Wispr Flow)', sample: 'Sample phrase (no speech)' };
 const LANGUAGE_FROM = { script: 'the script it was written in', words: 'the words used', recogniser: 'the speech recogniser', default: 'default' };
+const REPLY_ROLES = { yes: 'yes', no: 'no', upi: 'UPI', cash: 'cash', other: 'not an answer' };
 const WORD_ROLES = {
   place: () => 'place', number: (v) => `= ${v}`, type: (v) => typeName('en', v), ticket: () => 'ticket word', filler: () => 'filler',
   category: (v) => `kind of place: ${v}`, period: (v) => `${v} pass`, pass: () => 'pass', question: () => 'question', cancel: () => 'cancel',
@@ -628,6 +692,11 @@ function drawTrace() {
       trace.fare && step('Fare',
         h('p', {}, `${trace.fare.source}: ${trace.fare.from} → ${trace.fare.to}`),
         h('p', {}, trace.fare.lines.map((l) => `${l.count} × ${typeName('en', l.type)} ₹${l.each}`).join(' + '), ` = ₹${trace.fare.total}`)),
+      trace.replies?.length > 0 && step('Spoken replies',
+        h('ul', { class: 'cands' }, trace.replies.map((r) => h('li', {},
+          `${r.where}: “${r.text}” (${ENGINES[r.engine] ?? r.engine}${r.sttMs ? `, ${r.sttMs} ms` : ''}) `,
+          h('div', { class: 'words' }, r.words.map((w) => h('span', { class: `w ${w.kind === 'other' ? 'word' : 'place'}` }, w.token, h('small', {}, REPLY_ROLES[w.kind])))),
+          h('p', {}, r.outcome))))),
       step('Fallbacks and AI', h('p', {}, events.length ? events.join(' ') : 'None needed.'))),
     h('p', { class: 'small' }, 'Sarvam only turns speech into text and speaks the readback. Every step after hearing runs in Bolo Ticket’s own code, in the browser. The AI model is asked only when nothing matched, and only to suggest.'),
   );
