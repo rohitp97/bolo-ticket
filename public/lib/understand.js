@@ -145,10 +145,23 @@ function options(scored) {
 /**
  * Reads one spoken request against the live position of the bus.
  * status: ok | choose | fare | passed | off_route | no_match | empty | cancel | pass_sale | pass_check
+ * trace: what was weighed on the way, for the "How it decided" panel.
  */
 export function understand(transcript, data, progress, heardLanguage) {
+  const trace = {};
+  return { ...interpret(transcript, data, progress, heardLanguage, trace), trace };
+}
+
+function placeName(place) {
+  return typeof place.name === 'string' ? place.name : place.name.en;
+}
+
+function interpret(transcript, data, progress, heardLanguage, trace) {
   const tokens = tokenize(transcript);
-  const language = scriptLanguage(transcript) || wordLanguage(tokens) || heardLanguage || 'en';
+  const fromScript = scriptLanguage(transcript);
+  const fromWords = !fromScript && wordLanguage(tokens);
+  const language = fromScript || fromWords || heardLanguage || 'en';
+  trace.language = { code: language, how: fromScript ? 'script' : fromWords ? 'words' : heardLanguage ? 'recogniser' : 'default' };
   if (!tokens.length) return { status: 'empty', language, passengers: [], options: [], corrected: false };
 
   const boarded = boardingIndex(progress);
@@ -156,6 +169,14 @@ export function understand(transcript, data, progress, heardLanguage) {
   const has = (kind) => kinds.some((c) => c.kind === kind);
   const whole = readSegment(tokens, data, boarded);
   const named = whole.strongest && whole.strongest.text >= CONFIDENT;
+  const inPlace = (i) => whole.strongest && i >= whole.strongest.start && i < whole.strongest.end;
+  trace.words = tokens.map((token, i) => ({ token, kind: inPlace(i) ? 'place' : kinds[i].kind, value: kinds[i].value ?? null }));
+  trace.bus = { at: data.stops[Math.min(boarded, data.stops.length - 1)].id, ahead: data.stops.length - 1 - boarded, behind: boarded };
+  trace.thresholds = { confident: CONFIDENT, partial: PARTIAL, floor: PLACE_FLOOR };
+  trace.candidates = [...whole.places]
+    .sort((a, b) => b.confidence - a.confidence || b.text - a.text)
+    .slice(0, 4)
+    .map((c) => ({ heard: c.heard, alias: c.alias, kind: c.kind, name: placeName(c.place), text: Number(c.text.toFixed(2)), stopId: c.stop?.id ?? null, distance: Math.round(c.distance || 0), ahead: c.isAhead, confidence: Number(c.confidence.toFixed(2)) }));
 
   // "Cancel" or "beda" with no place in it means the passenger changed their mind.
   if (has('cancel') && !named) return { status: 'cancel', language, passengers: [], options: [], corrected: false };

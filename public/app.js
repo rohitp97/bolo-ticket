@@ -132,11 +132,14 @@ function listen() {
   const note = h('p', { class: 'small center' }, t('hold'));
 
   const stop = () => { finished = true; clearTimeout(settle); clearTimeout(silence); abort.abort(); state.stopListening = null; };
-  const finish = (text, heardLanguage) => { if (finished) return; stop(); text.trim() ? handle(text, heardLanguage) : heardNothing(); };
+  // What the "How it decided" panel reports about hearing: which engine, how long, what went wrong.
+  const meta = { engine: mode, sttMs: null, events: [] };
+  const finish = (text, heardLanguage) => { if (finished) return; stop(); text.trim() ? handle(text, heardLanguage, meta) : heardNothing(); };
   state.stopListening = stop;
 
   // Wispr Flow, or a keyboard, types straight into the box.
   box.addEventListener('input', () => {
+    if (meta.engine !== 'browser') meta.engine = 'typed';
     abort.abort();
     clearTimeout(silence); clearTimeout(settle);
     settle = setTimeout(() => finish(box.value), SETTLE_MS);
@@ -171,6 +174,8 @@ function listen() {
     if (finished || abort.signal.aborted) return;
     if (error?.name === 'NotAllowedError') return waitInBox(t('micBlocked'));
     state.sarvamDownUntil = Date.now() + SARVAM_REST_MS;
+    meta.events.push(`Sarvam failed (${error.message}). Switched to browser speech for 2 minutes.`);
+    meta.engine = 'browser';
     drawPanel();
     if (!Recognition) return waitInBox(`Voice unavailable (${error.message}). Type or dictate here.`);
     note.textContent = t('fallback');
@@ -191,7 +196,9 @@ function listen() {
       if (finished || abort.signal.aborted) return;
       if (!audio) return finish('');
       const headers = { 'content-type': 'audio/wav', 'x-keyterms': encodeURIComponent(JSON.stringify(keytermsAhead(state.data, state.progress))) };
+      const began = performance.now();
       const { transcript, language } = await api('/api/stt', { method: 'POST', headers, body: audio });
+      meta.sttMs = Math.round(performance.now() - began);
       finish(transcript, language);
     }).catch(sarvamFailed);
   } else if (mode === 'browser') {
@@ -208,9 +215,11 @@ function logMisheard(transcript, status, chosen = null) {
   store('bolo.misheard', state.misheard);
 }
 
-async function handle(transcript, heardLanguage) {
+async function handle(transcript, heardLanguage, meta = { engine: 'sample', sttMs: null, events: [] }) {
   state.stopListening?.();
   const result = understand(transcript, state.data, state.progress, heardLanguage);
+  state.trace = { transcript, meta, result, fare: null, ai: null };
+  drawTrace();
   const lang = result.language;
 
   if (result.status === 'empty') return heardNothing();
@@ -232,14 +241,22 @@ async function handle(transcript, heardLanguage) {
       show(h('div', { class: 'grow' }), h('div', { class: 'pulse' }), h('p', { class: 'small center' }, `${t('heard')}: “${transcript}”`), h('div', { class: 'grow' }));
       const marks = (stop) => state.data.landmarks.filter((mark) => Math.hypot(mark.lat - stop.lat, mark.lng - stop.lng) < 0.01).map((mark) => mark.name);
       const stops = stopsAhead().map((stop) => ({ id: stop.id, names: Object.values(stop.name), also: stop.aliases, near: marks(stop) }));
+      const began = performance.now();
       const { stopIds } = await post('/api/understand', { transcript, stops });
+      state.trace.ai = { ms: Math.round(performance.now() - began), stopIds };
+      drawTrace();
       if (stopIds.length) return choose({ ...result, transcript, options: stopIds.map((stopId) => ({ stopId, distance: 0, via: null })) });
     } catch { /* keep going without it */ }
   }
 
   logMisheard(transcript, 'no_match');
   state.fails++;
-  if (state.fails >= 2) { state.fails = 0; return keypad(result.passengers, lang); }
+  if (state.fails >= 2) {
+    state.fails = 0;
+    state.trace.meta.events.push('Second miss in a row: opened the keypad.');
+    drawTrace();
+    return keypad(result.passengers, lang);
+  }
   speak(say(lang).retry, lang, say('en').retry);
   show(h('div', { class: 'grow' }), h('p', { class: 'small' }, `${t('heard')}: “${transcript}”`), h('p', { class: 'mid' }, say(lang).retry),
     lang !== state.settings.screenLang && h('p', { class: 'small' }, say(state.settings.screenLang).retry), h('div', { class: 'grow' }),
@@ -324,11 +341,12 @@ function confirm(order, { silent = false } = {}) {
 
   const draw = () => {
     const fare = fareFor(state.data, boarding(), stop, passengers());
+    noteFare(stop, fare);
     const ready = passengers().length > 0 && womenTapped;
     const ticketOrder = { ...order, passengers: passengers() };
     const totalNumber = h('span', { 'aria-hidden': 'true' }, `₹${fare.total}`);
     (first ? show : redraw)(
-      order.transcript && h('p', { class: 'small' }, `${t('heard')} (${LANGUAGE_NAMES[lang]}): “${order.transcript}”`),
+      heardLine(order),
       h('div', { class: 'big', id: 'stop-name' }, nameFor(stop)),
       h('div', { class: 'small' }, [lang !== state.settings.screenLang && stopName(stop, lang), order.via && `${t('near')}: ${order.via}`].filter(Boolean).join(' · ')),
       order.corrected && h('p', { class: 'note' }, t('changed')),
@@ -348,7 +366,14 @@ function confirm(order, { silent = false } = {}) {
   draw();
 }
 
-const heardLine = (order) => order.transcript && h('p', { class: 'small' }, `${t('heard')} (${LANGUAGE_NAMES[order.language]}): “${order.transcript}”`);
+const heardLine = (order) => order.transcript && h('p', { class: 'small heard' }, `${t('heard')} (${LANGUAGE_NAMES[order.language]}): “${order.transcript}” `,
+  h('button', { class: 'why', type: 'button', onclick: showTrace }, 'How it decided'));
+
+// On a phone the panel sits below the machine; a smooth scroll there stalled mid-way, so jump straight to it.
+function showTrace() {
+  traceSection.open = true;
+  window.scrollTo({ top: traceSection.getBoundingClientRect().top + window.scrollY - 12, behavior: 'auto' });
+}
 
 // "How much to Silk Board?" gets an answer, not a ticket. The conductor can still issue one.
 function fareAnswer(order) {
@@ -356,6 +381,7 @@ function fareAnswer(order) {
   drawStrip(stop.id);
   const lang = order.language;
   const each = Object.fromEntries(fareFor(state.data, boarding(), stop, TYPES.map((type) => ({ type, count: 1 }))).lines.map((line) => [line.type, line.each]));
+  noteFare(stop, fareFor(state.data, boarding(), stop, [{ type: 'adult', count: 1 }]));
   speak(ask(lang).fare(stopName(stop, lang), each.adult), lang, ask('en').fare(stop.name.en, each.adult));
   show(
     heardLine(order),
@@ -411,7 +437,7 @@ function passCheck(order) {
 function choose(order) {
   const lang = order.language;
   show(
-    h('p', { class: 'small' }, `${t('heard')} (${LANGUAGE_NAMES[lang]}): “${order.transcript}”`),
+    heardLine(order),
     h('div', { class: 'big' }, t('choose')),
     order.options.map((option) => {
       const stop = stopById(option.stopId);
@@ -435,7 +461,7 @@ function refuse(order) {
   };
   speak(message(lang), lang, message('en'));
   show(
-    h('p', { class: 'small' }, `${t('heard')} (${LANGUAGE_NAMES[lang]}): “${order.transcript}”`),
+    heardLine(order),
     h('div', { class: 'note bad mid' }, message(lang)),
     lang !== state.settings.screenLang && h('p', { class: 'small' }, message(state.settings.screenLang)),
     h('div', { class: 'grow' }),
@@ -535,6 +561,78 @@ function drawStrip(destination = state.order?.stopId ?? null) {
   strip.querySelectorAll('.ends span').forEach((span, i) => { span.textContent = ends[i] ?? ''; });
 }
 
+/* ---------- how it decided ---------- */
+
+// Mentors can see what our code did with each request, step by step, beside the machine.
+const traceSection = h('details', { class: 'trace', id: 'trace', open: true });
+const ENGINES = { sarvam: 'Sarvam speech-to-text', browser: 'Browser speech recognition', typed: 'Typed or dictated (Wispr Flow)', flow: 'Typed or dictated (Wispr Flow)', sample: 'Sample phrase (no speech)' };
+const LANGUAGE_FROM = { script: 'the script it was written in', words: 'the words used', recogniser: 'the speech recogniser', default: 'default' };
+const WORD_ROLES = {
+  place: () => 'place', number: (v) => `= ${v}`, type: (v) => typeName('en', v), ticket: () => 'ticket word', filler: () => 'filler',
+  category: (v) => `kind of place: ${v}`, period: (v) => `${v} pass`, pass: () => 'pass', question: () => 'question', cancel: () => 'cancel',
+  relative: (v) => `${v} stop`, companion: () => '+1 person', self: () => 'me', have: () => 'has', correction: () => 'correction', word: () => 'ignored',
+};
+const DECISIONS = {
+  ok: (r, th) => `Confidence ${r.confidence} is at least ${th.confident} and no stop is close behind it, so a ticket is proposed. The conductor still confirms.`,
+  choose: (r, th) => `Not sure enough (below ${th.confident}, or two stops too close), so it never guesses: the conductor picks.`,
+  fare: () => 'A question with no count, so it answers the fare and issues nothing.',
+  passed: () => 'That stop is behind the bus, so the passenger is told to get down at the next stop.',
+  off_route: () => 'This route does not go there, so it is refused, with the nearest stop offered if one is close.',
+  pass_sale: () => '"Pass" with a period (daily, weekly, monthly): sells a pass, no destination needed.',
+  pass_check: () => '"Pass" without a period, or with "have": the passenger already has one, so the conductor checks it.',
+  cancel: () => 'Cancel word and no place: back to the start.',
+  no_match: () => 'No place found in the words.',
+  empty: () => 'Nothing heard.',
+};
+
+function noteFare(stop, fare) {
+  if (!state.trace) return;
+  state.trace.fare = { from: boarding().name.en, to: stop.name.en, source: state.data.fare.table ? `BMTC fare table, route ${state.data.route.id}` : 'fare stages (demo route)', lines: fare.lines, total: fare.total };
+  drawTrace();
+}
+
+function drawTrace() {
+  const trace = state.trace;
+  if (!trace) {
+    traceSection.replaceChildren(h('summary', {}, 'How it decided'), h('p', { class: 'small' }, 'Say or tap a request to see each step our code takes.'));
+    return;
+  }
+  const { result, meta } = trace;
+  const th = result.trace.thresholds ?? { confident: 0.75 };
+  let shown = 0; // steps are numbered as shown, so a request with no fare does not skip a number
+  const step = (title, ...body) => h('li', {}, h('b', {}, `${++shown}. ${title}`), ...body);
+  const candidates = result.trace.candidates ?? [];
+  const events = [...meta.events];
+  if (trace.ai) events.push(`Nothing matched, so the AI model was asked for suggestions (${trace.ai.ms} ms): ${trace.ai.stopIds.length ? trace.ai.stopIds.map((id) => stopById(id)?.name.en ?? id).join(', ') : 'none'}. The conductor still picks.`);
+  if (result.corrected) events.push('The passenger corrected themselves: the last version was kept.');
+  if (result.bigGroup) events.push('Large group: the conductor is asked to count.');
+  traceSection.replaceChildren(
+    h('summary', {}, 'How it decided'),
+    h('ol', {},
+      step('Heard',
+        h('p', {}, `${ENGINES[meta.engine] ?? meta.engine}${meta.sttMs ? `, ${meta.sttMs} ms` : ''}`),
+        h('p', { class: 'quote' }, `“${trace.transcript}”`),
+        result.trace.language && h('p', { class: 'small' }, `Language: ${LANGUAGE_NAMES[result.trace.language.code]}, from ${LANGUAGE_FROM[result.trace.language.how]}`)),
+      result.trace.words && step('Words',
+        h('div', { class: 'words' }, result.trace.words.map((w) => h('span', { class: `w ${w.kind}` }, w.token, h('small', {}, (WORD_ROLES[w.kind] ?? (() => w.kind))(w.value)))))),
+      result.trace.bus && step('Where the bus is',
+        h('p', {}, `At ${stopById(result.trace.bus.at)?.name.en}. ${result.trace.bus.ahead} stops ahead; ${result.trace.bus.behind} behind are ruled out.`)),
+      (candidates.length > 0 || result.options?.length > 0) && step('Places considered',
+        candidates.length
+          ? h('ul', { class: 'cands' }, candidates.map((c) => h('li', { class: c.stopId && c.stopId === result.stopId ? 'chosen' : '' },
+            `“${c.heard}” → ${c.name} (${c.kind === 'offRoute' ? 'off this route' : c.kind}) · name match ${Math.round(c.text * 100)}%`,
+            c.kind !== 'stop' && c.stopId ? ` · nearest stop ahead ${stopById(c.stopId)?.name.en}, ${c.distance} m` : '',
+            ` · confidence ${c.confidence}${c.ahead ? '' : ' (not ahead)'}`)))
+          : h('p', {}, `Options: ${result.options.map((o) => stopById(o.stopId)?.name.en).join(', ')}`)),
+      step('Decision', h('p', {}, (DECISIONS[result.status] ?? (() => result.status))(result, th))),
+      trace.fare && step('Fare',
+        h('p', {}, `${trace.fare.source}: ${trace.fare.from} → ${trace.fare.to}`),
+        h('p', {}, trace.fare.lines.map((l) => `${l.count} × ${typeName('en', l.type)} ₹${l.each}`).join(' + '), ` = ₹${trace.fare.total}`)),
+      step('Fallbacks and AI', h('p', {}, events.length ? events.join(' ') : 'None needed.'))),
+    h('p', { class: 'small' }, 'Sarvam only turns speech into text and speaks the readback. Every step after hearing runs in Bolo Ticket’s own code, in the browser. The AI model is asked only when nothing matched, and only to suggest.'),
+  );
+}
+
 /* ---------- demo controls ---------- */
 
 function setting(text, key, options) {
@@ -556,7 +654,9 @@ function drawPanel() {
   const resting = state.sarvam && Date.now() <= (state.sarvamDownUntil || 0);
   const using = { sarvam: 'Sarvam speech with near-field gate', browser: resting ? 'browser speech (Sarvam unavailable, retrying in 2 minutes)' : 'browser speech recognition', flow: 'text box (Wispr Flow dictation or typing)' }[engine()];
   document.getElementById('engine').textContent = { sarvam: 'Sarvam voice live', browser: 'Browser speech live', flow: 'Text box mode' }[engine()];
+  drawTrace();
   panel.replaceChildren(
+    traceSection,
     h('section', {}, h('h2', {}, 'Move the bus (GPS simulator)'), slider, where,
       h('button', { class: 'chip', type: 'button', onclick: toggleGps }, state.gps === null ? 'Use this device’s GPS' : 'Stop using device GPS')),
     state.routes.length > 1 && h('section', {}, h('h2', {}, 'Bus route (real BMTC data)'),
